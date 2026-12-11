@@ -1,0 +1,461 @@
+package websuscraft;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Draws the block world with a software 3D renderer: textured faces, a depth
+ * buffer, per-chunk culling and a low quality mode for slow machines.
+ */
+public final class Renderer {
+    private final int w, h;
+    private final int[] px;
+    private final float[] zb;
+    private final BufferedImage img;
+
+    private double scale;
+    private double ex, ey, ez;
+    private double fx, fy, fz, rx, ry, rz, ux, uy, uz;
+    private int fogR, fogG, fogB;
+    private double far;
+    private final double[] sx = new double[4], sy = new double[4], tu = new double[4], tv = new double[4];
+    private final float[] iz = new float[4];
+    private boolean underwater;
+    private double torchX, torchY, torchZ;
+    private boolean torchOn;
+
+    private static final int[][] DIRS = {
+        {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
+    };
+    private static final double[] SHADE = {0.74, 0.74, 1.0, 0.52, 0.88, 0.88};
+
+    public Renderer(int w, int h) {
+        this.w = w;
+        this.h = h;
+        px = new int[w * h];
+        zb = new float[w * h];
+        img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+    }
+
+    public BufferedImage render(Game g) {
+        World world = g.world;
+        Player p = g.player;
+
+        double fovRad = Math.toRadians(g.fov);
+        scale = (w / 2.0) / Math.tan(fovRad / 2.0);
+        far = g.renderDistChunks * (double) World.CHUNK;
+
+        ex = p.x;
+        ey = p.eyeY();
+        ez = p.z;
+        double cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+        double cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+        fx = cp * cy;
+        fy = sp;
+        fz = cp * sy;
+        rx = -sy;
+        ry = 0;
+        rz = cy;
+        ux = -cy * fy;
+        uy = cp;
+        uz = -sy * fy;
+
+        torchOn = g.heldTorch();
+        torchX = ex;
+        torchY = ey;
+        torchZ = ez;
+
+        // ------------------------------------------------------------ sky
+        double sunA = (g.dayTime - 0.25) * Math.PI * 2;
+        double sunY = Math.sin(sunA);
+        double day = clamp((sunY + 0.15) * 2.2);
+        double dusk = clamp(1 - Math.abs(sunY) * 4.5);
+        int topC = blend(0x070B18, 0x6D9ADF, day);
+        int botC = blend(0x111A2E, 0xC8DFF6, day);
+        topC = blend(topC, 0xC46A3C, dusk * 0.45);
+        botC = blend(botC, 0xE8A46A, dusk * 0.5);
+        double gamma = 0.55 + 0.45 * g.brightness;
+        double dayLight = 0.22 + 0.78 * day;
+        int gTop = colorScale(topC, gamma);
+        int gBot = colorScale(botC, gamma);
+        underwater = world.isWater((int) Math.floor(ex), (int) Math.floor(ey), (int) Math.floor(ez));
+        if (underwater) {
+            gTop = colorScale(0x123050, gamma);
+            gBot = colorScale(0x24507F, gamma);
+        }
+        fogR = (gBot >> 16) & 255;
+        fogG = (gBot >> 8) & 255;
+        fogB = gBot & 255;
+
+        for (int y = 0; y < h; y++) {
+            double t = y / (double) Math.max(1, h - 1);
+            int c = blend(gTop, gBot, t);
+            int base = y * w;
+            for (int x = 0; x < w; x++) px[base + x] = c;
+        }
+        for (int i = 0; i < zb.length; i++) zb[i] = 0f;
+
+        if (!underwater) {
+            drawSun(sunA, 0xFFF1B0, 0.045, gamma);
+            drawSun(sunA + Math.PI, 0xD8DCE8, 0.032, gamma);
+            drawClouds();
+        }
+
+        // ------------------------------------------------------------ terrain
+        List<World.Chunk> list = world.nearChunks(ex, ez, far);
+        int drawn = 0;
+        lastFaces = 0;
+        int cap = g.lowQuality ? 90000 : 200000;
+        for (int ci = 0; ci < list.size() && drawn < cap; ci++) {
+            World.Chunk c = list.get(ci);
+            if (!inFrustum(c)) continue;
+            int baseX = c.cx * World.CHUNK, baseZ = c.cz * World.CHUNK;
+            int n = c.visCount;
+            int[] vis = c.vis;
+            for (int i = 0; i < n; i++) {
+                int packed = vis[i];
+                int bx = baseX + (packed & 15);
+                int bz = baseZ + ((packed >> 4) & 15);
+                int by = packed >> 8;
+                int id = c.at(packed & 15, by, (packed >> 4) & 15);
+                if (id == Blocks.AIR) continue;
+                double cxb = bx + 0.5 - ex, cyb = by + 0.5 - ey, czb = bz + 0.5 - ez;
+                double d2 = cxb * cxb + czb * czb;
+                if (d2 > far * far) continue;
+                boolean sideOnly = d2 > 72 * 72 || (g.lowQuality && d2 > 40 * 40);
+                for (int d = 0; d < 6; d++) {
+                    int[] dir = DIRS[d];
+                    int nx = bx + dir[0], ny = by + dir[1], nz = bz + dir[2];
+                    if (world.opaque(nx, ny, nz)) continue;
+                    if (id == Blocks.WATER && world.get(nx, ny, nz) != Blocks.AIR) continue;
+                    if (sideOnly && d != 2) continue;
+                    double ndot = (ex - (bx + 0.5)) * dir[0] + (ey - (by + 0.5)) * dir[1]
+                            + (ez - (bz + 0.5)) * dir[2];
+                    if (ndot <= 0) continue;
+                    int[] tex = d == 2 || d == 3
+                            ? (Blocks.TOP[id] != null ? Blocks.TOP[id] : Blocks.SIDE[id])
+                            : (Blocks.SIDE[id] != null ? Blocks.SIDE[id] : Blocks.TOP[id]);
+                    if (tex == null) tex = Blocks.SIDE[Blocks.STONE];
+                    boolean lit = ny >= world.skyAt(nx, nz);
+                    double shade = SHADE[d] * (lit ? dayLight : 0.40) * gamma;
+                    if (id == Blocks.WATER) shade *= 0.92;
+                    if (id == Blocks.TORCH) shade = 1.0;
+                    if (torchOn) {
+                        double tdx = bx + 0.5 - torchX, tdy = by + 0.5 - torchY, tdz = bz + 0.5 - torchZ;
+                        double td = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
+                        if (td < 10) shade = Math.min(1.0, shade + (1.0 - td / 10.0) * 0.75);
+                    }
+                    double dist = Math.sqrt(d2);
+                    double ft = (dist - 30) / Math.max(1.0, far - 30);
+                    if (ft < 0) ft = 0;
+                    if (ft > 1) ft = 1;
+                    ft *= ft;
+                    drawFace(bx, by, bz, d, tex, shade, ft, id * 8 + d);
+                    lastFaces++;
+                }
+                drawn++;
+            }
+        }
+
+        img.setRGB(0, 0, w, h, px, 0, w);
+        drawPlayers(g, img.createGraphics());
+        return img;
+    }
+
+    private static int colorScale(int c, double f) {
+        int r = (int) (((c >> 16) & 255) * f);
+        int g = (int) (((c >> 8) & 255) * f);
+        int b = (int) ((c & 255) * f);
+        return (Math.min(255, r) << 16) | (Math.min(255, g) << 8) | Math.min(255, b);
+    }
+
+    /** True when any part of the chunk can be on the screen. */
+    private boolean inFrustum(World.Chunk c) {
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        boolean anyFront = false;
+        for (int i = 0; i < 8; i++) {
+            double wx = c.cx * World.CHUNK + ((i & 1) == 0 ? 0 : World.CHUNK);
+            double wy = ((i & 2) == 0 ? 0 : World.H);
+            double wz = c.cz * World.CHUNK + ((i & 4) == 0 ? 0 : World.CHUNK);
+            double vx = wx - ex, vy = wy - ey, vz = wz - ez;
+            double a = vx * rx + vy * ry + vz * rz;
+            double b = vx * ux + vy * uy + vz * uz;
+            double cc = vx * fx + vy * fy + vz * fz;
+            if (cc <= 0.15) continue;
+            anyFront = true;
+            double sxp = w / 2.0 + a / cc * scale;
+            double syp = h / 2.0 - b / cc * scale;
+            if (sxp < minX) minX = sxp;
+            if (sxp > maxX) maxX = sxp;
+            if (syp < minY) minY = syp;
+            if (syp > maxY) maxY = syp;
+        }
+        if (!anyFront) return false;
+        if (minX == Double.MAX_VALUE) return true;
+        return maxX >= 0 && minX <= w && maxY >= 0 && minY <= h;
+    }
+
+    private void drawSun(double angle, int color, double size, double gamma) {
+        double dx = Math.cos(angle), dy = Math.sin(angle), dz = 0.35;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double wx = ex + dx / len * 300, wy = ey + dy / len * 300, wz = ez + dz / len * 300;
+        double a = (wx - ex) * rx + (wy - ey) * ry + (wz - ez) * rz;
+        double b = (wx - ex) * ux + (wy - ey) * uy + (wz - ez) * uz;
+        double c = (wx - ex) * fx + (wy - ey) * fy + (wz - ez) * fz;
+        if (c <= 0.5) return;
+        int sx0 = (int) (w / 2.0 + a / c * scale);
+        int sy0 = (int) (h / 2.0 - b / c * scale);
+        int rad = Math.max(3, (int) (scale * size));
+        Graphics2D g2 = img.createGraphics();
+        g2.setColor(new Color(colorScale(color, gamma)));
+        g2.fillRect(sx0 - rad, sy0 - rad, rad * 2, rad * 2);
+        g2.dispose();
+    }
+
+    private void drawClouds() {
+        double yCloud = 112;
+        int cell = 24;
+        int baseX = (int) Math.floor(ex / cell) * cell;
+        int baseZ = (int) Math.floor(ez / cell) * cell;
+        int range = 9;
+        int[] white = new int[256];
+        for (int i = 0; i < 256; i++) white[i] = 0xFFF7FBFF;
+        for (int cz = -range; cz <= range; cz++) {
+            for (int cx = -range; cx <= range; cx++) {
+                double wx = baseX + cx * cell;
+                double wz = baseZ + cz * cell;
+                double nn = World.noise(wx / 95.0, wz / 95.0, 4242);
+                if (nn < 0.60) continue;
+                double[][] v = {
+                    {wx, yCloud, wz},
+                    {wx + cell, yCloud, wz},
+                    {wx + cell, yCloud, wz + cell},
+                    {wx, yCloud, wz + cell}
+                };
+                double[] uu = {0, 1, 1, 0}, vv = {0, 0, 1, 1};
+                if (!project(v, uu, vv)) continue;
+                rasterFace(white, 0.97, 0.0, 100000);
+            }
+        }
+    }
+
+    private void drawFace(int bx, int by, int bz, int d, int[] tex, double shade, double fog,
+                          int key) {
+        double[][] q = QUAD[d];
+        for (int i = 0; i < 4; i++) {
+            double vx = bx + q[i][0] - ex, vy = by + q[i][1] - ey, vz = bz + q[i][2] - ez;
+            double a = vx * rx + vy * ry + vz * rz;
+            double b = vx * ux + vy * uy + vz * uz;
+            double c = vx * fx + vy * fy + vz * fz;
+            if (c < 0.12) return;
+            sx[i] = w / 2.0 + a / c * scale;
+            sy[i] = h / 2.0 - b / c * scale;
+            iz[i] = (float) (1.0 / c);
+            tu[i] = q[i][3];
+            tv[i] = q[i][4];
+        }
+        rasterFace(tex, shade, fog, key);
+    }
+
+    private static final double[][][] QUAD = {
+        // +X
+        {{1, 0, 0, 0, 1}, {1, 0, 1, 1, 1}, {1, 1, 1, 1, 0}, {1, 1, 0, 0, 0}},
+        // -X
+        {{0, 0, 1, 0, 1}, {0, 0, 0, 1, 1}, {0, 1, 0, 1, 0}, {0, 1, 1, 0, 0}},
+        // +Y
+        {{0, 1, 0, 0, 0}, {1, 1, 0, 1, 0}, {1, 1, 1, 1, 1}, {0, 1, 1, 0, 1}},
+        // -Y
+        {{0, 0, 0, 0, 0}, {1, 0, 0, 1, 0}, {1, 0, 1, 1, 1}, {0, 0, 1, 0, 1}},
+        // +Z
+        {{1, 0, 1, 0, 1}, {0, 0, 1, 1, 1}, {0, 1, 1, 1, 0}, {1, 1, 1, 0, 0}},
+        // -Z
+        {{0, 0, 0, 0, 1}, {1, 0, 0, 1, 1}, {1, 1, 0, 1, 0}, {0, 1, 0, 0, 0}}
+    };
+
+    private boolean project(double[][] v, double[] uu, double[] vv) {
+        for (int i = 0; i < 4; i++) {
+            double vx = v[i][0] - ex, vy = v[i][1] - ey, vz = v[i][2] - ez;
+            double a = vx * rx + vy * ry + vz * rz;
+            double b = vx * ux + vy * uy + vz * uz;
+            double c = vx * fx + vy * fy + vz * fz;
+            if (c < 0.12) return false;
+            sx[i] = w / 2.0 + a / c * scale;
+            sy[i] = h / 2.0 - b / c * scale;
+            iz[i] = (float) (1.0 / c);
+            tu[i] = uu[i];
+            tv[i] = vv[i];
+        }
+        return true;
+    }
+
+    private final int[] lut = new int[256];
+    private int[] lutTex;
+    private double lutShade = -1;
+    public static int lastFaces;
+
+    /** Shaded and fogged copies of a texture, kept for reuse. */
+    private final int[][] lutCache = new int[512][];
+    private final int[] lutKeys = new int[512];
+    private final boolean[] lutUsed = new boolean[512];
+
+    private int[] shadedLut(int[] tex, double shade, double fog, int key) {
+        int sk = (int) (shade * 60.0);
+        int fk = (int) (fog * 60.0);
+        int cacheKey = key * 4096 + sk * 64 + fk;
+        int slot = (key * 977 + sk * 17 + fk) & 511;
+        if (lutUsed[slot] && lutKeys[slot] == cacheKey) return lutCache[slot];
+        int[] lut = lutCache[slot];
+        if (lut == null) {
+            lut = new int[256];
+            lutCache[slot] = lut;
+        }
+        for (int i = 0; i < 256; i++) {
+            int c = tex[i];
+            int r = (int) (((c >> 16) & 255) * shade);
+            int gg = (int) (((c >> 8) & 255) * shade);
+            int b = (int) ((c & 255) * shade);
+            r = (int) (r + (fogR - r) * fog);
+            gg = (int) (gg + (fogG - gg) * fog);
+            b = (int) (b + (fogB - b) * fog);
+            lut[i] = (c & 0xFF000000) | (r << 16) | (gg << 8) | b;
+        }
+        lutKeys[slot] = cacheKey;
+        lutUsed[slot] = true;
+        return lut;
+    }
+
+    private void rasterFace(int[] tex, double shade, double fog, int key) {
+        int[] lut = shadedLut(tex, shade, fog, key);
+        tri(0, 1, 2, lut);
+        tri(0, 2, 3, lut);
+    }
+
+    /**
+     * One triangle with incremental edge functions. Texture coordinates and
+     * depth are interpolated in screen space, which is fast and close enough
+     * for 16 pixel textures.
+     */
+    private void tri(int i0, int i1, int i2, int[] tex) {
+        double x0 = sx[i0], y0 = sy[i0], x1 = sx[i1], y1 = sy[i1], x2 = sx[i2], y2 = sy[i2];
+        float iz0 = iz[i0], iz1 = iz[i1], iz2 = iz[i2];
+        double u0 = tu[i0], u1 = tu[i1], u2 = tu[i2];
+        double v0 = tv[i0], v1 = tv[i1], v2 = tv[i2];
+        double area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+        if (area < 0) {
+            double tx = x1;
+            x1 = x2;
+            x2 = tx;
+            double ty = y1;
+            y1 = y2;
+            y2 = ty;
+            float tz = iz1;
+            iz1 = iz2;
+            iz2 = tz;
+            double tu1 = u1;
+            u1 = u2;
+            u2 = tu1;
+            double tv1 = v1;
+            v1 = v2;
+            v2 = tv1;
+            area = -area;
+        }
+        if (area < 1e-9) return;
+        double invArea = 1.0 / area;
+
+        int minX = (int) Math.floor(Math.min(x0, Math.min(x1, x2)));
+        int maxX = (int) Math.ceil(Math.max(x0, Math.max(x1, x2)));
+        int minY = (int) Math.floor(Math.min(y0, Math.min(y1, y2)));
+        int maxY = (int) Math.ceil(Math.max(y0, Math.max(y1, y2)));
+        if (minX < 0) minX = 0;
+        if (minY < 0) minY = 0;
+        if (maxX > w - 1) maxX = w - 1;
+        if (maxY > h - 1) maxY = h - 1;
+        if (minX > maxX || minY > maxY) return;
+
+        final double dw0x = y1 - y2, dw0y = x2 - x1;
+        final double dw1x = y2 - y0, dw1y = x0 - x2;
+        double px0 = minX + 0.5, py0 = minY + 0.5;
+        double w0row = (x1 - px0) * (y2 - py0) - (y1 - py0) * (x2 - px0);
+        double w1row = (x2 - px0) * (y0 - py0) - (y2 - py0) * (x0 - px0);
+        for (int y = minY; y <= maxY; y++) {
+            double w0 = w0row;
+            double w1 = w1row;
+            int row = y * w;
+            for (int x = minX; x <= maxX; x++) {
+                double w2 = area - w0 - w1;
+                if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
+                    float izp = (float) ((w0 * iz0 + w1 * iz1 + w2 * iz2) * invArea);
+                    if (izp > 1e-6f) {
+                        int idx = row + x;
+                        if (izp > zb[idx]) {
+                            zb[idx] = izp;
+                            double uu = (w0 * u0 + w1 * u1 + w2 * u2) * invArea;
+                            double vv = (w0 * v0 + w1 * v1 + w2 * v2) * invArea;
+                            int tx = (int) (uu * 16);
+                            int ty = (int) (vv * 16);
+                            if (tx < 0) tx = 0;
+                            if (tx > 15) tx = 15;
+                            if (ty < 0) ty = 0;
+                            if (ty > 15) ty = 15;
+                            int c = tex[ty * 16 + tx];
+                            if ((c >>> 24) != 0) px[idx] = c;
+                        }
+                    }
+                }
+                w0 += dw0x;
+                w1 += dw1x;
+            }
+            w0row += dw0y;
+            w1row += dw1y;
+        }
+    }
+
+    private void drawPlayers(Game g, Graphics2D g2) {
+        for (Map.Entry<String, double[]> e : g.others.entrySet()) {
+            double[] o = e.getValue();
+            double dx = o[0] - ex, dy = o[1] + 0.9 - ey, dz = o[2] - ez;
+            double a = dx * rx + dy * ry + dz * rz;
+            double b = dx * ux + dy * uy + dz * uz;
+            double c = dx * fx + dy * fy + dz * fz;
+            if (c < 0.35) continue;
+            int sx0 = (int) (w / 2.0 + a / c * scale);
+            int sy0 = (int) (h / 2.0 - b / c * scale);
+            if (sx0 < -60 || sx0 > w + 60 || sy0 < -120 || sy0 > h + 120) continue;
+
+            double bodyH = 1.25 * scale / c;
+            double headH = 0.5 * scale / c;
+            double bw = 0.55 * scale / c;
+            int hash = Math.abs(e.getKey().hashCode());
+            Color shirt = new Color(60 + hash % 150, 70 + hash / 7 % 150, 120 + hash / 31 % 120);
+            Color skin = new Color(0xE0AC7C);
+            int bh = Math.max(4, (int) bodyH);
+            int bwPx = Math.max(3, (int) bw);
+            g2.setColor(shirt);
+            g2.fillRect(sx0 - bwPx / 2, sy0, bwPx, bh);
+            g2.setColor(skin);
+            g2.fillRect(sx0 - bwPx / 2, sy0 - Math.max(3, (int) headH), bwPx, Math.max(3, (int) headH));
+            g2.setColor(new Color(0x303030));
+            g2.drawString(e.getKey(), sx0 + bwPx / 2 + 3, sy0);
+        }
+        g2.dispose();
+    }
+
+    private static double clamp(double v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+
+    private static int blend(int a, int b, double t) {
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+        int br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        int r = (int) (ar + (br - ar) * t);
+        int gg = (int) (ag + (bg - ag) * t);
+        int bl = (int) (ab + (bb - ab) * t);
+        return (r << 16) | (gg << 8) | bl;
+    }
+}
