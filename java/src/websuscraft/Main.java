@@ -17,8 +17,8 @@ public final class Main {
             Shot.write(args[1], ql);
             return;
         }
-        if (args.length >= 2 && args[0].equals("--bench")) {
-            Bench.run(args[1]);
+        if (args.length >= 1 && args[0].equals("--bench")) {
+            Bench.run(args.length >= 2 ? args[1] : "bench");
             return;
         }
         System.setProperty("sun.java2d.opengl", "false");
