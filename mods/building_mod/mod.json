@@ -1,0 +1,1 @@
+{"id":"building_mod","name":"Building Mod","version":"1.0","blocks":[{"id":"marble","name":"Marble","texture":"marble.png","solid":true}],"items":[{"id":"marble_block","name":"Marble Block","type":"block","texture":"marble.png"}],"recipes":[{"id":"marble_recipe","craft":"marble_block","ingredients":[{"id":"marble","count":1}],"result":"marble_block"}]}

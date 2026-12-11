@@ -78,6 +78,17 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private String seedText = "20251210";
     public String status = "";
 
+    // Modlar
+    public List<Mod> mods = new ArrayList<>();
+    public boolean modsEnabled = true;
+    private int selectedMod = -1;
+    private boolean modError = false;
+    private String modErrorMsg = "";
+
+    // Shaderlar
+    public List<ShaderData> shaders = new ArrayList<>();
+    public String activeShader = "default";
+
     private final int[] hotbar = {
         Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
         Blocks.LOG, Blocks.LEAVES, Blocks.SAND, Blocks.BRICK
@@ -163,6 +174,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         for (int i = 0; i < deadB.length; i++) deadB[i] = new Rectangle(270, 220 + i * 45, 260, 34);
         for (int i = 0; i < langB.length; i++) langB[i] = new Rectangle(270, 150 + i * 40, 260, 32);
         loadConfig();
+        loadMods();
+        loadShaders();
         makeRenderer();
         Sounds.volume = soundVolume;
         newWorld(seed);
@@ -171,6 +184,238 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     }
 
     private boolean firstRun = true;
+
+        private void loadMods() {
+        mods.clear();
+        modsEnabled = true;
+        modError = false;
+        modErrorMsg = "";
+        File modDir = new File("mods");
+        if (!modDir.isDirectory()) {
+            modDir.mkdirs();
+            return;
+        }
+        File[] modFolders = modDir.listFiles(File::isDirectory);
+        if (modFolders == null) return;
+        for (File modFolder : modFolders) {
+            File modJson = new File(modFolder, "mod.json");
+            if (!modJson.isFile()) continue;
+            try {
+                String json = new String(Files.readAllBytes(modJson.toPath()), StandardCharsets.UTF_8);
+                String id = extractJsonString(json, "id");
+                String name = extractJsonString(json, "name");
+                String version = extractJsonString(json, "version");
+                if (id == null || id.isEmpty()) continue;
+                Mod mod = new Mod(id, name, version);
+                List<String> blocks = extractJsonArray(json, "blocks");
+                for (String blockJson : blocks) {
+                    String bid = extractJsonString(blockJson, "id");
+                    String bname = extractJsonString(blockJson, "name");
+                    String btexture = extractJsonString(blockJson, "texture");
+                    Boolean solid = extractJsonBoolean(blockJson, "solid");
+                    if (bid != null) {
+                        mod.blocks.put(bid, new BlockData(bid, bname, btexture, solid != null && solid));
+                    }
+                }
+                List<String> items = extractJsonArray(json, "items");
+                for (String itemJson : items) {
+                    String iid = extractJsonString(itemJson, "id");
+                    String iname = extractJsonString(itemJson, "name");
+                    String itype = extractJsonString(itemJson, "type");
+                    String ittexture = extractJsonString(itemJson, "texture");
+                    if (iid != null) {
+                        mod.items.put(iid, new ItemData(iid, iname, itype, ittexture));
+                    }
+                }
+                List<String> recipes = extractJsonArray(json, "recipes");
+                for (String recipeJson : recipes) {
+                    String rid = extractJsonString(recipeJson, "id");
+                    String rcraft = extractJsonString(recipeJson, "craft");
+                    List<String> ingredients = extractJsonArray(recipeJson, "ingredients");
+                    String result = extractJsonString(recipeJson, "result");
+                    if (rid != null) {
+                        mod.recipes.put(rid, new RecipeData(rid, rcraft, ingredients, result));
+                    }
+                }
+                mods.add(mod);
+            } catch (Exception e) {
+                modError = true;
+                modErrorMsg = "Mod yuklanmadi: " + modJson.getPath();
+                System.err.println(modErrorMsg + " - " + e.getMessage());
+            }
+        }
+    }
+
+    private String extractJsonString(String json, String key) {
+        String pattern = "\"" + key + "\":\"";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return null;
+        int start = idx + pattern.length();
+        int end = json.indexOf('"', start);
+        if (end < 0) return null;
+        return json.substring(start, end);
+    }
+
+    private List<String> extractJsonArray(String json, String key) {
+        List<String> result = new ArrayList<>();
+        String pattern = "\"" + key + "\": [";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return result;
+        int start = idx + pattern.length();
+        int brace = json.indexOf(']', start);
+        if (brace < 0) return result;
+        String arr = json.substring(start, brace);
+        String[] items = arr.split("}, {");
+        for (String item : items) {
+            item = item.trim().replace("}", "").replace("{", "").trim();
+            result.add(item);
+        }
+        return result;
+    }
+
+    private void loadShaders() {
+        shaders.clear();
+        activeShader = "default";
+        File shaderDir = new File("shaders");
+        if (!shaderDir.isDirectory()) {
+            shaderDir.mkdirs();
+            return;
+        }
+        File[] shaderFolders = shaderDir.listFiles(File::isDirectory);
+        if (shaderFolders == null) return;
+        for (File shaderFolder : shaderFolders) {
+            File shaderJson = new File(shaderFolder, "shader.json");
+            if (!shaderJson.isFile()) continue;
+            try {
+                String json = new String(Files.readAllBytes(shaderJson.toPath()), StandardCharsets.UTF_8);
+                ShaderData sd = new ShaderData();
+                sd.id = extractJsonString(json, "id");
+                sd.name = extractJsonString(json, "name");
+                sd.tint = parseFloat3(json, "tint");
+                sd.saturation = extractJsonFloat(json, "saturation");
+                sd.brightness = extractJsonFloat(json, "brightness");
+                sd.fog = parseFloat3(json, "fog");
+                sd.fogStart = extractJsonFloat(json, "fogStart");
+                sd.waterWave = extractJsonFloat(json, "waterWave");
+                sd.vignette = extractJsonFloat(json, "vignette");
+                sd.shadows = extractJsonBoolean(json, "shadows");
+                if (sd.id != null) {
+                    shaders.add(sd);
+                    if (sd.id.equals(activeShader)) activeShader = sd.id;
+                }
+            } catch (Exception e) {
+                System.err.println("Shader yuklanmadi: " + shaderJson.getPath() + " - " + e.getMessage());
+            }
+        }
+    }
+
+    private float[] parseFloat3(String json, String key) {
+        String pattern = "\"" + key + "\": [";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return new float[]{1.0f, 1.0f, 1.0f};
+        int start = idx + pattern.length();
+        int bracket = json.indexOf(']', start);
+        if (bracket < 0) return new float[]{1.0f, 1.0f, 1.0f};
+        String arr = json.substring(start, bracket);
+        String[] parts = arr.split(",");
+        float r = 1.0f, g = 1.0f, b = 1.0f;
+        try { r = Float.parseFloat(parts[0].trim()); } catch (Exception ignored) {}
+        try { g = Float.parseFloat(parts[1].trim()); } catch (Exception ignored) {}
+        try { b = Float.parseFloat(parts[2].trim()); } catch (Exception ignored) {}
+        return new float[]{r, g, b};
+    }
+
+    private float extractJsonFloat(String json, String key) {
+        String pattern = "\"" + key + "\": ";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return 1.0f;
+        int start = idx + pattern.length();
+        int end = json.indexOf(',', start);
+        if (end < 0) end = json.indexOf('}', start);
+        if (end < 0) return 1.0f;
+        try { return Float.parseFloat(json.substring(start, end).trim()); } catch (Exception ignored) { return 1.0f; }
+    }
+
+    private Boolean extractJsonBoolean(String json, String key) {
+        String pattern = "\"" + key + "\": ";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return null;
+        int start = idx + pattern.length();
+        if (json.substring(start).startsWith("true")) return true;
+        if (json.substring(start).startsWith("false")) return false;
+        return null;
+    }
+
+    public static class ShaderData {
+        public String id;
+        public String name;
+        public float[] tint = {1.0f, 1.0f, 1.0f};
+        public float saturation = 1.0f;
+        public float brightness = 1.0f;
+        public float[] fog = {0.7f, 0.8f, 0.9f};
+        public float fogStart = 0.4f;
+        public float waterWave = 0.3f;
+        public float vignette = 0.2f;
+        public Boolean shadows = false;
+        public ShaderData() {}
+    }
+
+    public static class Mod {
+        public String id;
+        public String name;
+        public String version;
+        public Map<String, BlockData> blocks = new HashMap<>();
+        public Map<String, ItemData> items = new HashMap<>();
+        public Map<String, RecipeData> recipes = new HashMap<>();
+
+        public Mod(String id, String name, String version) {
+            this.id = id;
+            this.name = name;
+            this.version = version;
+        }
+    }
+
+    public static class BlockData {
+        public String id;
+        public String name;
+        public String texture;
+        public boolean solid;
+
+        public BlockData(String id, String name, String texture, boolean solid) {
+            this.id = id;
+            this.name = name;
+            this.texture = texture;
+            this.solid = solid;
+        }
+    }
+
+    public static class ItemData {
+        public String id;
+        public String name;
+        public String type;
+        public String texture;
+
+        public ItemData(String id, String name, String type, String texture) {
+            this.id = id;
+            this.name = name;
+            this.type = type;
+            this.texture = texture;
+        }
+    }
+
+    public static class RecipeData {
+        public String id;
+        public String craft;
+        public List<String> ingredients = new ArrayList<>();
+        public String result;
+
+        public RecipeData(String id, String craft, List<String> ingredients, String result) {
+            this.id = id;
+            this.craft = craft;
+            this.ingredients = ingredients;
+            this.result = result;
+        }
+    }
 
     /** Low quality draws the world at half size, then scales it up. */
     private void makeRenderer() {
