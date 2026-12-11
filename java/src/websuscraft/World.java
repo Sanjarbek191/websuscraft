@@ -13,7 +13,7 @@ import java.util.Random;
  * walks far away. Nothing is saved on disk; the seed makes the world repeat.
  */
 public final class World {
-    public static final int H = 128, SEA = 46, CHUNK = 16;
+    public static final int H = 128, SEA = 62, CHUNK = 16;
 
     public final long seed;
 
@@ -290,42 +290,106 @@ public final class World {
 
     // ------------------------------------------------------------ generation
 
+    private String getBiome(double temp, double moist) {
+        if (temp > 0.8 && moist < 0.3) return "desert";
+        if (temp > 0.7 && moist > 0.8) return "forest";
+        if (temp < 0.4 && moist > 0.7) return "taiga";
+        if (moist > 0.8) return "plains";
+        if (temp > 0.75 && moist > 0.6) return "mountains";
+        return "plains";
+    }
+
     private Chunk generate(int cx, int cz) {
         Chunk c = new Chunk(cx, cz);
         Random rnd = new Random(seed * 31 + cx * 341873128712L + cz * 132897987541L);
         int baseX = cx * CHUNK, baseZ = cz * CHUNK;
         int[] heights = new int[CHUNK * CHUNK];
+        String[] biomes = new String[CHUNK * CHUNK];
 
         for (int lz = 0; lz < CHUNK; lz++) {
             for (int lx = 0; lx < CHUNK; lx++) {
                 int wx = baseX + lx, wz = baseZ + lz;
-                double temp = noise(wx / 210.0, wz / 210.0, seed + 11);
-                double moist = noise(wx / 150.0, wz / 150.0, seed + 23);
+                double temp = noise(wx / 280.0, wz / 280.0, seed + 11);
+                double moist = noise(wx / 140.0, wz / 140.0, seed + 23);
+                String biome = getBiome(temp, moist);
+                biomes[lz * CHUNK + lx] = biome;
                 double hill = noise(wx / 82.0, wz / 82.0, seed + 35);
-                double det = noise(wx / 28.0, wz / 28.0, seed + 47);
-                double det2 = noise(wx / 10.0, wz / 10.0, seed + 59);
-                boolean desert = temp > 0.63 && moist < 0.46;
-                boolean mountains = moist > 0.62;
-                int base = desert ? 44 : mountains ? 50 : 48;
-                double amp = mountains ? 30 : 8;
-                int h = base + (int) Math.round((temp - 0.5) * 6 + (moist - 0.5) * 8
-                        + (hill - 0.5) * amp + (det - 0.5) * 5 + (det2 - 0.5) * 2);
+                int baseHeight;
+                double amp = 8;
+                switch (biome) {
+                    case "desert": baseHeight = 44; amp = 10; break;
+                    case "forest": baseHeight = 50; amp = 12; break;
+                    case "taiga": baseHeight = 52; amp = 15; break;
+                    case "mountains": baseHeight = 55; amp = 20; break;
+                    default: baseHeight = 48; break;
+                }
+                int h = baseHeight + (int) Math.round((temp - 0.5) * 6 + (moist - 0.5) * 8
+                        + (hill - 0.5) * amp + (noise(wx / 28.0, wz / 28.0, seed + 47) - 0.5) * 5 + (noise(wx / 10.0, wz / 10.0, seed + 59) - 0.5) * 2);
                 if (h < 8) h = 8;
-                if (h > H - 26) h = H - 26;
-                if (desert && h > 58) h = 58;
-                boolean beach = h <= SEA + 2;
+                if (h > H - 30) h = H - 30;
                 heights[lz * CHUNK + lx] = h;
                 for (int y = 0; y <= h; y++) {
-                    int id;
-                    if (y == 0) id = Blocks.BEDROCK;
-                    else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
-                    else if (y < h - 4) id = Blocks.STONE;
-                    else if (y < h) id = beach ? Blocks.SAND : Blocks.DIRT;
-                    else id = beach || desert ? Blocks.SAND : Blocks.GRASS;
+                    int id = Blocks.AIR;
+                    boolean isBeach = h <= SEA + 2 && y >= h - 2;
+                    switch (biome) {
+                        case "desert":
+                            if (y == 0) id = Blocks.BEDROCK;
+                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
+                            else if (y < h - 4) id = Blocks.STONE;
+                            else if (y < h - 2) id = Blocks.SAND;
+                            else id = Blocks.SAND;
+                            break;
+                        case "forest":
+                            if (y == 0) id = Blocks.BEDROCK;
+                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
+                            else if (y < h - 6) id = Blocks.STONE;
+                            else if (y < h - 4) id = Blocks.DIRT;
+                            else id = Blocks.GRASS;
+                            break;
+                        case "taiga":
+                            if (y == 0) id = Blocks.BEDROCK;
+                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
+                            else if (y < h - 6) id = Blocks.STONE;
+                            else if (y < h - 4) id = Blocks.DIRT;
+                            else id = Blocks.GRASS;
+                            break;
+                        case "mountains":
+                            if (y == 0) id = Blocks.BEDROCK;
+                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
+                            else if (y < h - 6) id = Blocks.STONE;
+                            else if (y < h - 4) id = Blocks.DIRT;
+                            else id = Blocks.GRASS;
+                            break;
+                        default: // plains
+                            if (y == 0) id = Blocks.BEDROCK;
+                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
+                            else if (y < h - 4) id = Blocks.STONE;
+                            else if (y < h) id = Blocks.DIRT;
+                            else id = Blocks.GRASS;
+                    }
                     c.put(lx, y, lz, id);
                 }
                 for (int y = h + 1; y <= SEA; y++) c.put(lx, y, lz, Blocks.WATER);
                 c.top[lz * CHUNK + lx] = Math.max(h, SEA);
+            }
+        }
+
+        // Place biome-specific trees
+        for (int lz = 0; lz < CHUNK; lz++) {
+            for (int lx = 0; lx < CHUNK; lx++) {
+                String biome = biomes[lz * CHUNK + lx];
+                int h = heights[lz * CHUNK + lx];
+                if (biome == "forest" || biome == "taiga") {
+                    if (h > SEA + 1 && h >= H - 24) {
+                        int id = c.at(lx, h, lz);
+                        if (id == Blocks.GRASS && hash(lx, lz, seed + 331) < 0.02) tree(c, lx, h + 1, lz, baseX, baseZ);
+                    }
+                } else if (biome == "desert") {
+                    if (h > SEA + 1 && h >= H - 24) {
+                        int id = c.at(lx, h, lz);
+                        if (id == Blocks.SAND && hash(lx, lz, seed + 337) < 0.004) cactus(c, lx, h + 1, lz);
+                    }
+                }
             }
         }
 
@@ -334,6 +398,7 @@ public final class World {
         int village = villageHash(cx, cz);
         boolean madeVillage = false;
         if (village == 1 && flat(heights)) madeVillage = village(c, baseX, baseZ, heights);
+        // Trees placed above
         trees(c, rnd, baseX, baseZ, village == 1 || madeVillage);
         computeTop(c);
         return c;
