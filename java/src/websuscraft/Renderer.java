@@ -140,21 +140,24 @@ public final class Renderer {
             if (tex == null) tex = Blocks.SIDE[Blocks.STONE];
             boolean lit = ny >= world.skyAt(nx, nz);
             // AO based on quality level: 0=Past(no AO), 1=Orta(partial), 2=Yuqori(full)
+            // Optimized: compute once per face, check 4 neighbors instead of 8
             double ao = 1.0;
             if (g.qualityLevel > 0) {
                 int occ = 0;
-                int[] ap = dir[0] != 0 ? new int[]{0, 1, 0} : new int[]{1, 0, 0};
-                int[] aq = dir[2] != 0 ? new int[]{1, 0, 0} : new int[]{0, 0, 1};
-                for (int a = -1; a <= 1; a++) for (int b2 = -1; b2 <= 1; b2++) {
-                    if (a == 0 && b2 == 0) continue;
-                    int ox = bx + dir[0] + a * ap[0] + b2 * aq[0];
-                    int oy = by + dir[1] + a * ap[1] + b2 * aq[1];
-                    int oz = bz + dir[2] + a * ap[2] + b2 * aq[2];
-                    if (world.opaque(ox, oy, oz)) occ++;
+                // Check 4 cardinal neighbors: +X, -X, +Z, -Z from face center
+                int[] checkX = {1, -1, 0, 0};
+                int[] checkZ = {0, 0, 1, -1};
+                for (int k = 0; k < 4; k++) {
+                    int ox = bx + dir[0] + checkX[k];
+                    int oz = bz + dir[2] + checkZ[k];
+                    if (world.opaque(ox, by, oz)) occ++;
                 }
-                ao = 1.0 - occ * (g.qualityLevel == 2 ? 0.55 : 0.42) / 8.0;
+                ao = 1.0 - occ * (g.qualityLevel == 2 ? 0.30 : 0.20);
             }
-            double shade = SHADE[d] * (lit ? dayLight : 0.40) * gamma * ao;
+            // Optimized: quantize shade to 8 levels for effective LUT caching
+            int shadeLevel = (int) (SHADE[d] * (lit ? dayLight : 0.40) * gamma * ao * 8.0);
+            shadeLevel = Math.min(7, Math.max(0, shadeLevel));
+            double shade = (shadeLevel + 0.5) / 8.0;
             if (id == Blocks.WATER) shade *= 0.92;
             if (id == Blocks.TORCH) shade = 1.0;
             if (torchOn) {
