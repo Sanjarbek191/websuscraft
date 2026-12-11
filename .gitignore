@@ -17,3 +17,4 @@ data
 *.stub.bak
 *.stub
 java/build/
+!docs/screenshots/*.png
