@@ -99,10 +99,12 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     public double masterVolume = 0.7;
     public double musicVolume = 0.7;
     public double blockVolume = 0.7;
+    public double mouseSensitivity = 0.0026;
+    public boolean mouseInvertY = false;
     public String language = "uz";
     // Controls
-    public int[] keyBindings = new int[11];
-    // 0=forward, 1=back, 2=left, 3=right, 4=sprint, 5=jump, 6=inventory, 7=place block, 8=break block, 9=chat, 10=pause
+    public int[] keyBindings = new int[13];
+    // 0=forward, 1=back, 2=left, 3=right, 4=sprint, 5=jump, 6=inventory, 7=place, 8=break, 9=chat, 10=pause, 11=toggle sprint, 12=toggle crouch
     private int keyBindingIndex = -1;
     private String keyBindingLabel = "";
 
@@ -149,7 +151,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private final Rectangle hostR = new Rectangle(270, 224, 260, 30);
     private final Rectangle joinR = new Rectangle(270, 260, 260, 30);
     private final Rectangle mpBackR = new Rectangle(270, 300, 260, 28);
-    private final Rectangle[] setRows = new Rectangle[8];
+    private final Rectangle[] setRows = new Rectangle[32];
     private final Rectangle fullB = new Rectangle(270, 360, 260, 28);
     private final Rectangle settingsBackR = new Rectangle(270, 396, 260, 28);
     private final Rectangle[] pauseB = new Rectangle[5];
@@ -186,7 +188,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         addMouseWheelListener(this);
         for (int i = 0; i < titleB.length; i++) titleB[i] = new Rectangle(270, 186 + i * 34, 260, 30);
         for (int i = 0; i < modeB.length; i++) modeB[i] = new Rectangle(270, 140 + i * 35, 260, 30);
-        for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i * 32, 380, 26);
+for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i * 32, 380, 26);
         for (int i = 0; i < pauseB.length; i++) pauseB[i] = new Rectangle(270, 120 + i * 40, 260, 32);
         for (int i = 0; i < deadB.length; i++) deadB[i] = new Rectangle(270, 220 + i * 45, 260, 34);
         for (int i = 0; i < langB.length; i++) langB[i] = new Rectangle(270, 150 + i * 40, 260, 32);
@@ -330,10 +332,10 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private void loadSettings() {
         File cfg = new File("options.txt");
         if (!cfg.isFile()) return;
-        try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist": renderDist = clampInt(Integer.parseInt(v), 2, 16); break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "language": language = v; break;                    // Controls - key codes
-                    case "key0": keyBindings[0] = Integer.parseInt(v); break;                    case "key1": keyBindings[1] = Integer.parseInt(v); break;                    case "key2": keyBindings[2] = Integer.parseInt(v); break;                    case "key3": keyBindings[3] = Integer.parseInt(v); break;                    case "key4": keyBindings[4] = Integer.parseInt(v); break;                    case "key5": keyBindings[5] = Integer.parseInt(v); break;                    case "key6": keyBindings[6] = Integer.parseInt(v); break;                    case "key7": keyBindings[7] = Integer.parseInt(v); break;                    case "key8": keyBindings[8] = Integer.parseInt(v); break;                    case "key9": keyBindings[9] = Integer.parseInt(v); break;                    case "key10": keyBindings[10] = Integer.parseInt(v); break;                }            }        } catch (Exception e) {            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());        }    }
+        try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist": renderDist = clampInt(Integer.parseInt(v), 2, 16); break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
+                    case "key0": keyBindings[0] = Integer.parseInt(v); break;                    case "key1": keyBindings[1] = Integer.parseInt(v); break;                    case "key2": keyBindings[2] = Integer.parseInt(v); break;                    case "key3": keyBindings[3] = Integer.parseInt(v); break;                    case "key4": keyBindings[4] = Integer.parseInt(v); break;                    case "key5": keyBindings[5] = Integer.parseInt(v); break;                    case "key6": keyBindings[6] = Integer.parseInt(v); break;                    case "key7": keyBindings[7] = Integer.parseInt(v); break;                    case "key8": keyBindings[8] = Integer.parseInt(v); break;                    case "key9": keyBindings[9] = Integer.parseInt(v); break;                    case "key10": keyBindings[10] = Integer.parseInt(v); break;                case "key11": keyBindings[11] = Integer.parseInt(v); break;                case "key12": keyBindings[12] = Integer.parseInt(v); break;                }            }        } catch (Exception e) {            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());        }    }
 
-    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDist).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
+    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDist).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
 
     private float[] parseFloat3(String json, String key) {
         String pattern = "\"" + key + "\": [";
@@ -1090,7 +1092,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         text(g, Lang.t(Lang.MP_TIP), RW / 2, 410, 12, 0xA8A8A8, true);
     }
 
-    int settingsPage = 0; // 0=Graphics, 1=Controls, 2=Sound, 3=Language, 4=Mods/Shaders
+    int settingsPage = 0; // 0=Graphics, 1=Controls, 2=Sound, 3=Language, 4=Mouse, 5=Mods/Shaders
     private void drawSettings(Graphics2D g) {
         text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 62, 30, 0xEDEDED, true);
         String pageTitle = "";
@@ -1098,7 +1100,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         else if (settingsPage == 1) pageTitle = "Controls";
         else if (settingsPage == 2) pageTitle = "Sound";
         else if (settingsPage == 3) pageTitle = "Language";
-        else if (settingsPage == 4) pageTitle = "Mods/Shaders";
+        else if (settingsPage == 4) pageTitle = "Mouse";
+        else if (settingsPage == 5) pageTitle = "Mods/Shaders";
         text(g, pageTitle, RW / 2, 90, 24, 0xFFFF88, true);
         // Back button
         button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
@@ -1132,7 +1135,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         // Controls page
         if (settingsPage == 1) {
             String[] clabels = {
-                "Forward", "Back", "Left", "Right", "Sprint", "Jump", "Inventory", "Place", "Break", "Chat", "Pause"
+                "Forward", "Back", "Left", "Right", "Sprint", "Jump", "Inventory", "Place", "Break", "Chat", "Pause", "Toggle Sprint", "Toggle Crouch"
             };
             String[] cvalues = {
                 getKeyName(keyBindings[0]), getKeyName(keyBindings[1]),
@@ -1140,7 +1143,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
                 getKeyName(keyBindings[4]), getKeyName(keyBindings[5]),
                 getKeyName(keyBindings[6]), getKeyName(keyBindings[7]),
                 getKeyName(keyBindings[8]),
-                getKeyName(keyBindings[9]), getKeyName(keyBindings[10])
+                getKeyName(keyBindings[9]), getKeyName(keyBindings[10]),
+                getKeyName(keyBindings[11]), getKeyName(keyBindings[12])
             };
             for (int i = 0; i < clabels.length; i++) {
                 Rectangle r = setRows[i];
@@ -1206,16 +1210,38 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
                 text(g, lvalues[i], r.x + r.width - 72, r.y + r.height - 8, 13, 0xFFFF88, true);
             }
         }
-        // Mods/Shaders page
+        // Mouse page
         if (settingsPage == 4) {
             String[] mlabels = {
-                "Mods", "Shaders"
+                "Sensitivity", "Invert Y"
             };
             String[] mvalues = {
-                mods.size() + " mod", shaders.size() + " shader"
+                String.format("%.1f", mouseSensitivity / 1000),
+                mouseInvertY ? Lang.t(Lang.ON) : Lang.t(Lang.OFF)
             };
             for (int i = 0; i < mlabels.length; i++) {
-                Rectangle r = setRows[i];
+                Rectangle r = setRows[i + 4]; // start after language page at row 4
+                boolean hover = r.contains(mouseX, mouseY);
+                g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
+                g.fillRect(r.x, r.y, r.width, r.height);
+                g.setColor(new Color(0x161616));
+                g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+                text(g, mlabels[i], r.x + 10, r.y + r.height - 8, 13, 0xE0E0E0, false);
+                text(g, "<", r.x + r.width - 150, r.y + r.height - 8, 14, 0xFFE066, false);
+                text(g, mvalues[i], r.x + r.width - 72, r.y + r.height - 8, 13, 0xFFFF88, true);
+                text(g, ">", r.x + r.width - 16, r.y + r.height - 8, 14, 0xFFE066, false);
+            }
+        }
+        // Mods/Shaders page
+        if (settingsPage == 5) {
+            String[] mlabels = {
+                "Mods: " + mods.size(), "Shaders: " + shaders.size()
+            };
+            String[] mvalues = {
+                "", ""
+            };
+            for (int i = 0; i < mlabels.length; i++) {
+                Rectangle r = setRows[i + 4];
                 boolean hover = r.contains(mouseX, mouseY);
                 g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
                 g.fillRect(r.x, r.y, r.width, r.height);
