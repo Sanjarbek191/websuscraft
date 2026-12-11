@@ -1,0 +1,1892 @@
+package websuscraft;
+
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.Robot;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
+import java.awt.event.MouseMotionListener;
+import java.awt.event.MouseWheelEvent;
+import java.awt.event.MouseWheelListener;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+/** The game: intro, languages, settings, endless world, chat and LAN. */
+public final class Game extends JPanel implements ActionListener, KeyListener, MouseListener,
+        MouseMotionListener, MouseWheelListener {
+
+    public static final int INTRO = 0, LANG = 1, TITLE = 2, MODE = 3, MULTIPLAYER = 4,
+            SETTINGS = 5, PLAY = 6, PAUSE = 7, INVENTORY = 8, DEAD = 9;
+
+    public static final int SURVIVAL = 0, CREATIVE = 1, HARDCORE = 2;
+    public static final int[] MODE_KEY = {Lang.MODE_SURVIVAL, Lang.MODE_CREATIVE, Lang.MODE_HARDCORE};
+
+    public static final int RW = 800, RH = 450, PORT = 25565;
+
+    public int state = INTRO;
+    public int mode = SURVIVAL;
+    public long seed = 20251210L;
+
+    public World world;
+    public final Player player = new Player();
+    public Renderer renderer;
+    public Net net;
+    public final Map<String, double[]> others = new HashMap<>();
+
+    public double fov = 70;
+    private double baseFov = 70;
+    private double zoom = 1;
+    public int renderDistChunks = 8;
+    public double brightness = 0.5;
+    public double dayTime = 0.35;
+    public double sensitivity = 0.0026;
+    public boolean debug = false;
+    public boolean lowQuality = false;
+    public boolean vsync = true;
+    public int fpsCap = 0;
+    public int particles = 1;
+    public double soundVolume = 0.7;
+    public boolean flying = false;
+
+    public int health = 20, hunger = 20;
+    public double air = 20;
+
+    public String playerName = "O'yinchi";
+    private String ipText = "127.0.0.1";
+    private String seedText = "20251210";
+    public String status = "";
+
+    private final int[] hotbar = {
+        Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
+        Blocks.LOG, Blocks.LEAVES, Blocks.SAND, Blocks.BRICK
+    };
+    private final int[] counts = {64, 64, 64, 64, 64, 64, 64, 64, 64};
+    private int slot = 0;
+    private double nameTimer = 0;
+
+    private final List<String> chatLines = new ArrayList<>();
+    private final List<Double> chatAges = new ArrayList<>();
+    private boolean chatOpen = false;
+    private String chatText = "";
+
+    private final List<int[]> editLog = new ArrayList<>();
+    private int editCursor = 0;
+
+    private final List<double[]> parts = new ArrayList<>();
+
+    private int editField = 0; // 0 none, 1 seed, 2 name, 3 IP
+
+    private final int[] target = new int[6];
+    private boolean haveTarget = false;
+
+    private boolean leftDown = false, rightDown = false;
+    private int breakX = Integer.MIN_VALUE, breakY = 0, breakZ = 0;
+    private double breakTime = 0;
+
+    private double hungerTimer = 0, regenTimer = 0, damageTimer = 0, posTimer = 0;
+    private double hurtFlash = 0, introT = 0, moveDist = 0, evictTimer = 0;
+
+    private final BufferedImage frame = new BufferedImage(RW, RH, BufferedImage.TYPE_INT_RGB);
+    private BufferedImage dirtBg;
+
+    private final Rectangle[] titleB = new Rectangle[5];
+    private final Rectangle[] modeB = new Rectangle[3];
+    private final Rectangle seedR = new Rectangle(270, 272, 260, 26);
+    private final Rectangle startR = new Rectangle(270, 310, 260, 32);
+    private final Rectangle modeBackR = new Rectangle(270, 352, 260, 28);
+    private final Rectangle nameR = new Rectangle(270, 140, 260, 26);
+    private final Rectangle ipR = new Rectangle(270, 182, 260, 26);
+    private final Rectangle hostR = new Rectangle(270, 224, 260, 30);
+    private final Rectangle joinR = new Rectangle(270, 260, 260, 30);
+    private final Rectangle mpBackR = new Rectangle(270, 300, 260, 28);
+    private final Rectangle[] setRows = new Rectangle[8];
+    private final Rectangle fullB = new Rectangle(270, 360, 260, 28);
+    private final Rectangle settingsBackR = new Rectangle(270, 396, 260, 28);
+    private final Rectangle[] pauseB = new Rectangle[5];
+    private final Rectangle invCloseR = new Rectangle(320, 290, 160, 28);
+    private final int invX = 202, invY = 150, invCell = 44;
+    private final Rectangle[] deadB = new Rectangle[2];
+    private final Rectangle[] langB = new Rectangle[4];
+    private final Rectangle langBack = new Rectangle(270, 366, 260, 26);
+
+    private int langBackTo = TITLE;
+    private int settingsBack = TITLE;
+    private int stateBeforeSettings = TITLE;
+
+    public Runnable fullscreenAction;
+
+    private Robot robot;
+    private boolean grabbed = false;
+    private boolean movingMouse = false;
+    private boolean running = false;
+    private long lastNanos = System.nanoTime();
+    private double fps = 60;
+
+    private int mouseX = -100, mouseY = -100;
+    private int gx = -100, gy = -100;
+    private final Set<Integer> keys = new HashSet<>();
+    private int dragSlider = -1;
+
+    public Game() {
+        setBackground(Color.BLACK);
+        setFocusable(true);
+        addKeyListener(this);
+        addMouseListener(this);
+        addMouseMotionListener(this);
+        addMouseWheelListener(this);
+        for (int i = 0; i < titleB.length; i++) titleB[i] = new Rectangle(270, 186 + i * 34, 260, 30);
+        for (int i = 0; i < modeB.length; i++) modeB[i] = new Rectangle(270, 140 + i * 35, 260, 30);
+        for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i * 32, 380, 26);
+        for (int i = 0; i < pauseB.length; i++) pauseB[i] = new Rectangle(270, 120 + i * 40, 260, 32);
+        for (int i = 0; i < deadB.length; i++) deadB[i] = new Rectangle(270, 220 + i * 45, 260, 34);
+        for (int i = 0; i < langB.length; i++) langB[i] = new Rectangle(270, 150 + i * 40, 260, 32);
+        loadConfig();
+        makeRenderer();
+        Sounds.volume = soundVolume;
+        newWorld(seed);
+        state = firstRun ? INTRO : TITLE;
+        if (state == TITLE) startMusic();
+    }
+
+    private boolean firstRun = true;
+
+    /** Low quality draws the world at half size, then scales it up. */
+    private void makeRenderer() {
+        renderer = lowQuality ? new Renderer(RW / 2, RH / 2) : new Renderer(RW * 4 / 5, RH * 4 / 5);
+    }
+
+    // ---------------------------------------------------------------- config
+
+    private static File cfgFile() {
+        return new File(System.getProperty("user.home"), ".websuscraft/config.txt");
+    }
+
+    private void loadConfig() {
+        try {
+            File f = cfgFile();
+            if (!f.isFile()) return;
+            for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+                int eq = line.indexOf('=');
+                if (eq < 0) continue;
+                String k = line.substring(0, eq).trim();
+                String v = line.substring(eq + 1).trim();
+                switch (k) {
+                    case "lang": Lang.current = clampInt(Integer.parseInt(v), 0, 3); break;
+                    case "name": if (!v.isEmpty()) playerName = v; break;
+                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;
+                    case "dist": renderDistChunks = clampInt(Integer.parseInt(v), 4, 16); break;
+                    case "vsync": vsync = v.equals("1"); break;
+                    case "fps": fpsCap = Integer.parseInt(v); break;
+                    case "particles": particles = clampInt(Integer.parseInt(v), 0, 2); break;
+                    case "bright": brightness = clampD(Double.parseDouble(v), 0, 1); break;
+                    case "sound": soundVolume = clampD(Double.parseDouble(v), 0, 1); break;
+                    case "quality": lowQuality = v.equals("0"); break;
+                    case "sens": sensitivity = clampD(Double.parseDouble(v), 0.0012, 0.006); break;
+                    default: break;
+                }
+            }
+            firstRun = false;
+        } catch (Exception ignored) {
+        }
+        fov = baseFov;
+    }
+
+    private void saveConfig() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("lang=").append(Lang.current).append('\n');
+        sb.append("name=").append(playerName).append('\n');
+        sb.append("fov=").append(baseFov).append('\n');
+        sb.append("dist=").append(renderDistChunks).append('\n');
+        sb.append("vsync=").append(vsync ? 1 : 0).append('\n');
+        sb.append("fps=").append(fpsCap).append('\n');
+        sb.append("particles=").append(particles).append('\n');
+        sb.append("bright=").append(brightness).append('\n');
+        sb.append("sound=").append(soundVolume).append('\n');
+        sb.append("quality=").append(lowQuality ? 0 : 1).append('\n');
+        sb.append("sens=").append(sensitivity).append('\n');
+        try {
+            File f = cfgFile();
+            File dir = f.getParentFile();
+            if (dir != null) dir.mkdirs();
+            Files.write(f.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static int clampInt(int v, int min, int max) {
+        return v < min ? min : v > max ? max : v;
+    }
+
+    private static double clampD(double v, double min, double max) {
+        return v < min ? min : v > max ? max : v;
+    }
+
+    // ---------------------------------------------------------------- world
+
+    public void newWorld(long s) {
+        seed = s;
+        seedText = Long.toString(s);
+        world = new World(seed);
+        others.clear();
+        editLog.clear();
+        parts.clear();
+        resetInventory();
+        health = 20;
+        hunger = 20;
+        air = 20;
+        flying = false;
+        dayTime = 0.35;
+        player.vy = 0;
+        spawnPlayer();
+        for (int i = 0; i < 6; i++) world.ensureAround(player.x, player.z, 2, 64);
+        world.buildVis(64);
+    }
+
+    private void spawnPlayer() {
+        int bx = 0, bz = 0, best = -1;
+        for (int r = 0; r < 90 && best < 0; r++) {
+            for (int dz = -r; dz <= r && best < 0; dz++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    int x = dx, z = dz;
+                    world.chunk(x >> 4, z >> 4);
+                    int t = world.topSolid(x, z);
+                    if (t <= World.SEA) continue;
+                    int id = world.get(x, t, z);
+                    if (id != Blocks.GRASS) continue;
+                    if (world.solid(x, t + 1, z) || world.solid(x, t + 2, z)) continue;
+                    bx = x;
+                    bz = z;
+                    best = t;
+                    break;
+                }
+            }
+        }
+        if (best < 0) {
+            for (int r = 0; r < 90 && best < 0; r++) {
+                for (int dz = -r; dz <= r && best < 0; dz++) {
+                    for (int dx = -r; dx <= r; dx++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                        world.chunk(dx >> 4, dz >> 4);
+                        int t = world.topSolid(dx, dz);
+                        if (t <= World.SEA) continue;
+                        bx = dx;
+                        bz = dz;
+                        best = t;
+                        break;
+                    }
+                }
+            }
+        }
+        if (best < 0) best = 64;
+        player.x = bx + 0.5;
+        player.z = bz + 0.5;
+        player.y = best + 1.0;
+        player.vy = 0;
+        player.pitch = -0.08;
+        player.yaw = -Math.PI / 2;
+    }
+
+    private void resetInventory() {
+        int[] b = {Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
+            Blocks.LOG, Blocks.LEAVES, Blocks.SAND, Blocks.BRICK};
+        System.arraycopy(b, 0, hotbar, 0, 9);
+        for (int i = 0; i < 9; i++) counts[i] = mode == CREATIVE ? 0 : 64;
+        slot = 0;
+    }
+
+    // ---------------------------------------------------------------- loop
+
+    public void start() {
+        if (running) return;
+        running = true;
+        lastNanos = System.nanoTime();
+        new Timer(16, this).start();
+        requestFocusInWindow();
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        long now = System.nanoTime();
+        double dt = (now - lastNanos) / 1e9;
+        int cap = vsync ? 60 : fpsCap;
+        if (cap > 0 && dt < 1.0 / cap * 0.9) return;
+        lastNanos = now;
+        if (dt > 0.1) dt = 0.1;
+        if (dt > 0) fps = fps * 0.9 + 0.1 / dt;
+        update(dt);
+        repaint();
+    }
+
+    private void update(double dt) {
+        tickChat(dt);
+        handleNet();
+        updateParticles(dt);
+        if (state == INTRO) {
+            introT += dt;
+            if (introT > 3.0) afterIntro();
+            return;
+        }
+        if (state == PLAY) play(dt);
+    }
+
+    private void afterIntro() {
+        state = firstRun ? LANG : TITLE;
+        langBackTo = TITLE;
+        if (state == TITLE) startMusic();
+    }
+
+    private void startMusic() {
+        Sounds.setEnabled(soundVolume > 0.01);
+        int track = (int) (Math.abs(seed * 31 + 7) % 48) + 1;
+        Sounds.loop("music" + track);
+    }
+
+    private void tickChat(double dt) {
+        for (int i = chatAges.size() - 1; i >= 0; i--) {
+            double a = chatAges.get(i) - dt;
+            if (a <= 0) {
+                chatAges.remove(i);
+                chatLines.remove(i);
+            } else {
+                chatAges.set(i, a);
+            }
+        }
+        if (nameTimer > 0) nameTimer -= dt;
+        if (hurtFlash > 0) hurtFlash -= dt;
+    }
+
+    private void play(double dt) {
+        dayTime += dt / 600.0;
+        if (dayTime >= 1) dayTime -= 1;
+
+        // chunk loading and clearing
+        world.ensureAround(player.x, player.z, renderDistChunks + 1, lowQuality ? 1 : 3);
+        world.buildVis(lowQuality ? 1 : 2);
+        evictTimer += dt;
+        if (evictTimer > 2.0) {
+            evictTimer = 0;
+            world.evict(player.x, player.z, renderDistChunks + 1);
+        }
+
+        boolean creative = mode == CREATIVE;
+        double speed = creative && flying ? 9.0 : 4.4;
+        boolean sneak = keysHeld(KeyEvent.VK_SHIFT) || keysHeld(KeyEvent.VK_CONTROL) && false;
+        double forward = (keysHeld(KeyEvent.VK_W) ? 1 : 0) - (keysHeld(KeyEvent.VK_S) ? 1 : 0);
+        double strafe = (keysHeld(KeyEvent.VK_D) ? 1 : 0) - (keysHeld(KeyEvent.VK_A) ? 1 : 0);
+        if (keysHeld(KeyEvent.VK_CONTROL)) speed *= 1.45;
+        boolean jump = keysHeld(KeyEvent.VK_SPACE);
+
+        double prevVy = player.vy;
+        player.step(world, dt, forward, strafe, jump, sneak, flying && creative, speed);
+        moveDist += Math.abs(forward) + Math.abs(strafe);
+
+        // zoom (C)
+        double zTarget = keysHeld(KeyEvent.VK_C) && !chatOpen ? 0.28 : 1.0;
+        zoom += (zTarget - zoom) * Math.min(1, dt * 10);
+        fov = baseFov * zoom;
+
+        pickTarget();
+        if (leftDown) mine(dt);
+        else breakTime = 0;
+
+        if (player.onGround && prevVy < -13) {
+            hurt((-prevVy - 13) / 2.0 + 1, Lang.C_FELL);
+        }
+
+        int hx = (int) Math.floor(player.x), hz = (int) Math.floor(player.z);
+        int hy = (int) Math.floor(player.y + Player.EYE);
+        if (world.isWater(hx, hy, hz)) {
+            air -= dt * 3.0;
+            if (air <= 0) {
+                air = 0;
+                hurt(dt * 3.0, Lang.C_DROWN);
+            }
+        } else if (air < 20) {
+            air = Math.min(20, air + dt * 12.0);
+        }
+
+        hungerTimer += dt;
+        double step = Math.abs(forward) + Math.abs(strafe);
+        if (hungerTimer > (step > 0 ? 22 : 45)) {
+            hungerTimer = 0;
+            if (mode != CREATIVE && hunger > 0) hunger--;
+        }
+        regenTimer += dt;
+        if (regenTimer > 3.0) {
+            regenTimer = 0;
+            if (hunger >= 18 && health < 20) health++;
+            else if (hunger <= 0 && mode != CREATIVE && health > 0) hurt(1, Lang.C_STARVE);
+        }
+        if (damageTimer > 0) damageTimer -= dt;
+
+        posTimer += dt;
+        if (posTimer > 0.15) {
+            posTimer = 0;
+            if (net != null && net.active) {
+                net.send("POS " + playerName + " " + fmt(player.x) + " " + fmt(player.y)
+                        + " " + fmt(player.z));
+            }
+        }
+        if (health <= 0) die();
+    }
+
+    private static String fmt(double v) {
+        return String.valueOf(Math.round(v * 100.0) / 100.0);
+    }
+
+    private void hurt(double amount, int cause) {
+        if (mode == CREATIVE) return;
+        if (damageTimer > 0 && amount < 5) return;
+        health -= (int) Math.max(1, Math.round(amount));
+        if (health < 0) health = 0;
+        damageTimer = 0.6;
+        hurtFlash = 0.25;
+        Sounds.play("hurt");
+        if (health <= 0) die();
+    }
+
+    private void die() {
+        if (state != PLAY) return;
+        health = 0;
+        state = DEAD;
+        release();
+        addChat(mode == HARDCORE ? Lang.t(Lang.C_HARDCORE_DEAD) : Lang.t(Lang.C_DIED));
+    }
+
+    // ---------------------------------------------------------------- net
+
+    private void handleNet() {
+        if (net == null) return;
+        String line;
+        while ((line = net.poll()) != null) {
+            boolean relay = handleLine(line);
+            if (net.host && relay) net.send(line);
+        }
+    }
+
+    private boolean handleLine(String line) {
+        String[] p = line.split(" ", 4);
+        if (p.length == 0) return false;
+        try {
+            switch (p[0]) {
+                case "JOINED":
+                    if (net != null && net.host) {
+                        net.sendToLast("SEED " + seed);
+                        net.sendToLast("MODE " + mode);
+                        synchronized (editLog) {
+                            for (int[] e : editLog) {
+                                net.sendToLast("BLOCK " + e[0] + " " + e[1] + " " + e[2] + " " + e[3]);
+                            }
+                        }
+                        net.sendToLast("CHAT " + playerName + ": " + Lang.t(Lang.C_WELCOME));
+                    }
+                    return false;
+                case "SEED":
+                    if (p.length >= 2) {
+                        long s = Long.parseLong(p[1]);
+                        if (world == null || world.seed != s) newWorld(s);
+                    }
+                    return false;
+                case "MODE":
+                    if (p.length >= 2) mode = clampInt(Integer.parseInt(p[1]), 0, 2);
+                    return false;
+                case "POS": {
+                    String[] q = line.split(" ");
+                    if (q.length >= 5) {
+                        double[] o = others.get(q[1]);
+                        if (o == null) {
+                            o = new double[3];
+                            others.put(q[1], o);
+                        }
+                        o[0] = Double.parseDouble(q[2]);
+                        o[1] = Double.parseDouble(q[3]);
+                        o[2] = Double.parseDouble(q[4]);
+                    }
+                    return true;
+                }
+                case "BLOCK": {
+                    String[] q = line.split(" ");
+                    if (q.length >= 5 && world != null) {
+                        world.set(Integer.parseInt(q[1]), Integer.parseInt(q[2]),
+                                Integer.parseInt(q[3]), Integer.parseInt(q[4]));
+                    }
+                    return true;
+                }
+                case "CHAT": {
+                    String[] q = line.split(" ", 3);
+                    if (q.length >= 2) addChat(q.length >= 3 ? q[1] + ": " + q[2] : q[1]);
+                    return true;
+                }
+                case "LEFT":
+                    return false;
+                default:
+                    return false;
+            }
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private void hostGame() {
+        try {
+            net = new Net();
+            net.host(PORT);
+            playerName = playerName.trim().isEmpty() ? "Host" : playerName.trim();
+            saveConfig();
+            state = PLAY;
+            release();
+            grab();
+            addChat(Lang.t(Lang.C_SERVER_OPENED) + PORT);
+            status = Lang.t(Lang.SERVER_OPEN) + PORT;
+        } catch (Exception ex) {
+            status = Lang.t(Lang.SERVER_FAIL) + ex.getMessage();
+        }
+    }
+
+    private void joinGame() {
+        try {
+            net = new Net();
+            net.join(ipText.trim(), PORT);
+            playerName = playerName.trim().isEmpty() ? "O'yinchi" : playerName.trim();
+            saveConfig();
+            state = PLAY;
+            release();
+            grab();
+            addChat(Lang.t(Lang.C_JOINED_SERVER) + ipText.trim());
+            status = Lang.t(Lang.SERVER_JOINED);
+        } catch (Exception ex) {
+            status = Lang.t(Lang.JOIN_FAIL) + ex.getMessage();
+            net = null;
+        }
+    }
+
+    // ---------------------------------------------------------------- paint
+
+    @Override
+    protected void paintComponent(java.awt.Graphics g0) {
+        Graphics2D g = frame.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+        renderFrame(g);
+        g.dispose();
+        Graphics2D out = (Graphics2D) g0;
+        out.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        out.drawImage(frame, 0, 0, getWidth(), getHeight(), null);
+    }
+
+    public void renderFrame(Graphics2D g) {
+        if (state == INTRO) {
+            drawIntro(g);
+            return;
+        }
+        if (state == TITLE) {
+            drawDirt(g);
+            drawTitle(g);
+        } else if (state == LANG) {
+            drawDirt(g);
+            drawLang(g);
+        } else if (state == MODE) {
+            drawDirt(g);
+            drawMode(g);
+        } else if (state == MULTIPLAYER) {
+            drawDirt(g);
+            drawMultiplayer(g);
+        } else if (state == SETTINGS) {
+            drawDirt(g);
+            drawSettings(g);
+        } else {
+            if (world != null) {
+                Graphics2D gg = (Graphics2D) g.create();
+                gg.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                gg.drawImage(renderer.render(this), 0, 0, RW, RH, null);
+                gg.dispose();
+            }
+            if (state == PLAY || state == INVENTORY) drawHud(g);
+            if (state == PLAY) {
+                drawParticles(g);
+                drawChat(g);
+            }
+            if (state == PAUSE) drawPause(g);
+            if (state == INVENTORY) drawInventory(g);
+            if (state == DEAD) drawDead(g);
+        }
+        if (hurtFlash > 0) {
+            g.setColor(new Color(160, 0, 0, (int) (120 * Math.min(1, hurtFlash * 4))));
+            g.fillRect(0, 0, RW, RH);
+        }
+    }
+
+    private void drawIntro(Graphics2D g) {
+        g.setColor(new Color(0x08090F));
+        g.fillRect(0, 0, RW, RH);
+        double t = introT;
+        double alpha = t < 0.8 ? t / 0.8 : t > 2.4 ? Math.max(0, (3.0 - t) / 0.6) : 1.0;
+        alpha = Math.max(0, Math.min(1, alpha));
+        int c = 235;
+        int rgb = ((int) (c * alpha) << 16) | ((int) (c * alpha) << 8) | (int) (235 * alpha);
+        Graphics2D gg = (Graphics2D) g.create();
+        gg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        int cx = RW / 2, cy = RH / 2 - 26;
+        int size = 46;
+        gg.setFont(new Font("Consolas", Font.BOLD, size));
+        String s = "Websus Studio";
+        int w = gg.getFontMetrics().stringWidth(s);
+        gg.setColor(new Color(rgb));
+        gg.drawString(s, cx - w / 2, cy);
+        // a small glowing cube as the logo mark
+        int cs = 26;
+        int by = cy - 92;
+        gg.setColor(new Color(120, 170, 255, (int) (alpha * 210)));
+        gg.fillPolygon(new int[]{cx, cx + cs, cx, cx - cs}, new int[]{by - cs / 2, by, by + cs / 2, by},
+                4);
+        gg.setColor(new Color(70, 110, 200, (int) (alpha * 210)));
+        gg.fillPolygon(new int[]{cx - cs, cx, cx, cx - cs},
+                new int[]{by, by + cs / 2, by + cs, by + cs / 2}, 4);
+        gg.setColor(new Color(160, 205, 255, (int) (alpha * 200)));
+        gg.fillPolygon(new int[]{cx + cs, cx + cs, cx, cx + cs},
+                new int[]{by + cs / 2, by, by + cs / 2, by + cs}, 4);
+        gg.setFont(font(13));
+        String hint = Lang.t(Lang.INTRO_HINT);
+        int hw = gg.getFontMetrics().stringWidth(hint);
+        gg.setColor(new Color(170, 170, 185, (int) (alpha * 200)));
+        gg.drawString(hint, cx - hw / 2, RH - 40);
+        gg.dispose();
+    }
+
+    private void drawDirt(Graphics2D g) {
+        if (dirtBg == null) {
+            dirtBg = new BufferedImage(RW, RH, BufferedImage.TYPE_INT_RGB);
+            int[] tex = Blocks.SIDE[Blocks.DIRT];
+            for (int ty = 0; ty < RH; ty++) {
+                for (int tx = 0; tx < RW; tx++) {
+                    int c = tex[((ty / 5) % 16) * 16 + ((tx / 5) % 16)];
+                    int r = ((c >> 16) & 255) * 42 / 100;
+                    int gg = ((c >> 8) & 255) * 42 / 100;
+                    int b = (c & 255) * 42 / 100;
+                    dirtBg.setRGB(tx, ty, 0xFF000000 | (r << 16) | (gg << 8) | b);
+                }
+            }
+        }
+        g.drawImage(dirtBg, 0, 0, null);
+        g.setColor(new Color(0, 0, 0, 90));
+        g.fillRect(0, 0, RW, RH);
+    }
+
+    private static Font font(int size) {
+        return new Font("Consolas", Font.BOLD, size);
+    }
+
+    private void text(Graphics2D g, String s, int x, int y, int size, int rgb, boolean centered) {
+        g.setFont(font(size));
+        int w = g.getFontMetrics().stringWidth(s);
+        int dx = centered ? x - w / 2 : x;
+        g.setColor(new Color(0x202020));
+        g.drawString(s, dx + 1, y + 1);
+        g.setColor(new Color(rgb));
+        g.drawString(s, dx, y);
+    }
+
+    private void button(Graphics2D g, Rectangle r, String label, boolean hover) {
+        button(g, r, label, hover, false);
+    }
+
+    private void button(Graphics2D g, Rectangle r, String label, boolean hover, boolean active) {
+        int top = active ? 0x7FA86F : hover ? 0x8E9ED8 : 0x8A8A8A;
+        int bottom = active ? 0x5A7C4C : hover ? 0x6B79B0 : 0x5E5E5E;
+        for (int y = 0; y < r.height; y++) {
+            g.setColor(new Color(blendRgb(top, bottom, y / (double) Math.max(1, r.height - 1))));
+            g.drawLine(r.x, r.y + y, r.x + r.width - 1, r.y + y);
+        }
+        g.setColor(Color.BLACK);
+        g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+        g.setColor(new Color(hover ? 0xCFD6FF : 0xBEBEBE));
+        g.drawLine(r.x + 1, r.y + 1, r.x + r.width - 2, r.y + 1);
+        g.setFont(font(15));
+        int w = g.getFontMetrics().stringWidth(label);
+        int tx = r.x + (r.width - w) / 2;
+        int ty = r.y + (r.height + 10) / 2;
+        g.setColor(new Color(0x202020));
+        g.drawString(label, tx + 1, ty + 1);
+        g.setColor(Color.WHITE);
+        g.drawString(label, tx, ty);
+    }
+
+    private void field(Graphics2D g, Rectangle r, String label, String value, boolean active) {
+        text(g, label, r.x, r.y - 8, 13, 0xDADADA, false);
+        g.setColor(Color.BLACK);
+        g.fillRect(r.x, r.y, r.width, r.height);
+        g.setColor(new Color(active ? 0xFFFFFF : 0x9A9A9A));
+        g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+        text(g, value, r.x + 6, r.y + r.height - 8, 14, 0xE8E8E8, false);
+        if (active && (System.currentTimeMillis() / 500) % 2 == 0) {
+            g.setFont(font(14));
+            int w = g.getFontMetrics().stringWidth(value);
+            g.setColor(Color.WHITE);
+            g.fillRect(r.x + 7 + w, r.y + 4, 1, r.height - 8);
+        }
+    }
+
+    private static int blendRgb(int a, int b, double t) {
+        int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+        int br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        return ((int) (ar + (br - ar) * t) << 16) | ((int) (ag + (bg - ag) * t) << 8)
+                | (int) (ab + (bb - ab) * t);
+    }
+
+    private void drawTitle(Graphics2D g) {
+        text(g, "WebsusCraft", RW / 2, 100, 52, 0xEDEDED, true);
+        text(g, "Java nashri 2.1.0", RW / 2, 124, 14, 0xAFAFAF, true);
+
+        Graphics2D gg = (Graphics2D) g.create();
+        gg.translate(RW / 2 + 170, 78);
+        gg.rotate(Math.toRadians(-17));
+        gg.setFont(font(14));
+        gg.setColor(new Color(0x3B3B00));
+        gg.drawString("Websus Studio", 1, 1);
+        gg.setColor(new Color(0xFFFF3C));
+        gg.drawString("Websus Studio", 0, 0);
+        gg.dispose();
+
+        String[] labels = {
+            Lang.t(Lang.TITLE_NEW), Lang.t(Lang.TITLE_MP), Lang.t(Lang.TITLE_SETTINGS),
+            Lang.t(Lang.TITLE_LANG), Lang.t(Lang.TITLE_QUIT)
+        };
+        for (int i = 0; i < labels.length; i++) {
+            button(g, titleB[i], labels[i], titleB[i].contains(mouseX, mouseY));
+        }
+        text(g, "WebsusCraft 2.1.0", 6, RH - 8, 12, 0xD0D0D0, false);
+        text(g, Lang.LANGS[Lang.current], RW - 90, RH - 8, 12, 0xD0D0D0, true);
+    }
+
+    private void drawLang(Graphics2D g) {
+        text(g, Lang.t(Lang.LANG_TITLE), RW / 2, 88, 30, 0xEDEDED, true);
+        for (int i = 0; i < 4; i++) {
+            button(g, langB[i], Lang.t(Lang.LANGS[i]), langB[i].contains(mouseX, mouseY), Lang.current == i);
+        }
+        text(g, Lang.t(Lang.LANG_HINT), RW / 2, 340, 12, 0xC0C0C0, true);
+        if (langBackTo != -1) {
+            button(g, langBack, Lang.t(Lang.BACK), langBack.contains(mouseX, mouseY));
+        }
+    }
+
+    private void drawMode(Graphics2D g) {
+        text(g, Lang.t(Lang.NEW_WORLD), RW / 2, 72, 30, 0xEDEDED, true);
+        text(g, Lang.t(Lang.PICK_MODE), RW / 2, 110, 14, 0xC8C8C8, true);
+        for (int i = 0; i < 3; i++) {
+            boolean sel = mode == i;
+
+            button(g, modeB[i], (sel ? "> " : "") + Lang.t(MODE_KEY[i]), modeB[i].contains(mouseX, mouseY));
+        }
+        field(g, seedR, Lang.t(Lang.SEED), seedText, editField == 1);
+        button(g, startR, Lang.t(Lang.START), startR.contains(mouseX, mouseY));
+        button(g, modeBackR, Lang.t(Lang.BACK), modeBackR.contains(mouseX, mouseY));
+    }
+
+    private void drawMultiplayer(Graphics2D g) {
+        text(g, Lang.t(Lang.MP_TITLE), RW / 2, 70, 30, 0xEDEDED, true);
+        text(g, Lang.t(Lang.MP_HINT), RW / 2, 100, 13, 0xC0C0C0, true);
+        field(g, nameR, Lang.t(Lang.PLAYER_NAME), playerName, editField == 2);
+        field(g, ipR, Lang.t(Lang.IP), ipText, editField == 3);
+        button(g, hostR, Lang.t(Lang.HOST) + " (" + PORT + ")", hostR.contains(mouseX, mouseY));
+        button(g, joinR, Lang.t(Lang.JOIN), joinR.contains(mouseX, mouseY));
+        button(g, mpBackR, Lang.t(Lang.BACK), mpBackR.contains(mouseX, mouseY));
+        if (!status.isEmpty()) text(g, status, RW / 2, 380, 13, 0xFFE066, true);
+        text(g, Lang.t(Lang.MP_TIP), RW / 2, 410, 12, 0xA8A8A8, true);
+    }
+
+    private void drawSettings(Graphics2D g) {
+        text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 110, 30, 0xEDEDED, true);
+        text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 62, 30, 0xEDEDED, true);
+        String[] labels = {
+            Lang.t(Lang.FOV), Lang.t(Lang.DIST), Lang.t(Lang.VSYNC), Lang.t(Lang.FPS_CAP),
+            Lang.t(Lang.PARTICLES), Lang.t(Lang.BRIGHT), Lang.t(Lang.SOUND), Lang.t(Lang.QUALITY)
+        };
+        String[] values = {
+            (int) Math.round(baseFov) + "",
+            renderDistChunks + " chunk",
+            vsync ? Lang.t(Lang.ON) : Lang.t(Lang.OFF),
+            fpsCap == 0 ? "∞" : fpsCap + "",
+            particles == 0 ? Lang.t(Lang.HINT_MINIMAL) : particles == 1 ? Lang.t(Lang.HINT_MEDIUM)
+                    : Lang.t(Lang.HINT_MANY),
+            (int) Math.round(brightness * 100) + "%",
+            (int) Math.round(soundVolume * 100) + "%",
+            lowQuality ? Lang.t(Lang.LOW) : Lang.t(Lang.HIGH)
+        };
+        for (int i = 0; i < setRows.length; i++) {
+            Rectangle r = setRows[i];
+            boolean hover = r.contains(mouseX, mouseY);
+            g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
+            g.fillRect(r.x, r.y, r.width, r.height);
+            g.setColor(new Color(0x161616));
+            g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+            text(g, labels[i], r.x + 10, r.y + r.height - 8, 13, 0xE0E0E0, false);
+            text(g, "<", r.x + r.width - 150, r.y + r.height - 8, 14, 0xFFE066, false);
+            text(g, values[i], r.x + r.width - 72, r.y + r.height - 8, 13, 0xFFFF88, true);
+            text(g, ">", r.x + r.width - 16, r.y + r.height - 8, 14, 0xFFE066, false);
+        }
+        button(g, fullB, Lang.t(Lang.FULLSCREEN), fullB.contains(mouseX, mouseY));
+        button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
+    }
+
+    private void drawPause(Graphics2D g) {
+        g.setColor(new Color(0, 0, 0, 160));
+        g.fillRect(0, 0, RW, RH);
+        text(g, Lang.t(Lang.PAUSE_TITLE), RW / 2, 92, 24, 0xEDEDED, true);
+        String[] labels = {
+            Lang.t(Lang.RESUME), Lang.t(Lang.INVENTORY), Lang.t(Lang.SETTINGS_TITLE),
+            Lang.t(Lang.MAIN_MENU), Lang.t(Lang.QUIT)
+        };
+        for (int i = 0; i < labels.length; i++) {
+            button(g, pauseB[i], labels[i], pauseB[i].contains(mouseX, mouseY));
+        }
+    }
+
+    private void drawDead(Graphics2D g) {
+        g.setColor(new Color(120, 0, 0, 170));
+        g.fillRect(0, 0, RW, RH);
+        text(g, mode == HARDCORE ? Lang.t(Lang.DEAD_HARDCORE) : Lang.t(Lang.DEAD_TITLE),
+                RW / 2, 150, 32, 0xFFFFFF, true);
+        String[] labels = {
+            mode == HARDCORE ? Lang.t(Lang.NEW_WORLD) : Lang.t(Lang.RESPAWN), Lang.t(Lang.MAIN_MENU)
+        };
+        for (int i = 0; i < 2; i++) {
+            button(g, deadB[i], labels[i], deadB[i].contains(mouseX, mouseY));
+        }
+    }
+
+    private void drawInventory(Graphics2D g) {
+        g.setColor(new Color(0, 0, 0, 170));
+        g.fillRect(0, 0, RW, RH);
+        g.setColor(new Color(0, 0, 0, 170));
+        g.fillRect(0, 0, RW, RH);
+        text(g, Lang.t(Lang.INV_TITLE), RW / 2, 118, 24, 0xEDEDED, true);
+        text(g, Lang.t(Lang.INV_HINT), RW / 2, 138, 12, 0xC0C0C0, true);
+        for (int i = 0; i < 18; i++) {
+            int id = i + 1;
+            if (id >= Blocks.COUNT) break;
+            int x = invX + (i % 9) * invCell;
+            int y = invY + (i / 9) * invCell;
+            boolean hover = gx > x && gx < x + invCell - 4 && gy > y && gy < y + invCell - 4;
+            g.setColor(new Color(hover ? 200 : 120, hover ? 200 : 120, hover ? 200 : 120, 190));
+            g.fillRect(x, y, invCell - 4, invCell - 4);
+            g.setColor(new Color(40, 40, 40));
+            g.drawRect(x, y, invCell - 5, invCell - 5);
+            g.drawImage(Blocks.ICON[id], x + 5, y + 5, 30, 30, null);
+        }
+        g.drawImage(Blocks.ICON[hotbar[slot]], invX, 292, 30, 30, null);
+        text(g, Lang.t(Lang.CHOSEN) + ": " + Lang.block(hotbar[slot]), invX + 38, 312, 13, 0xFFFF88, false);
+        button(g, invCloseR, Lang.t(Lang.INV_CLOSE), invCloseR.contains(mouseX, mouseY));
+    }
+
+    // ---------------------------------------------------------------- hud
+
+    private static final String[] HEART = {
+        "0110110", "1111111", "1111111", "0110110", "0011100", "0001000"
+    };
+
+    private void drawHud(Graphics2D g) {
+        g.setColor(new Color(0, 0, 0, 160));
+        g.fillRect(RW / 2 - 8, RH / 2 - 1, 7, 2);
+        g.fillRect(RW / 2 + 1, RH / 2 - 1, 7, 2);
+        g.fillRect(RW / 2 - 1, RH / 2 - 8, 2, 7);
+        g.fillRect(RW / 2 - 1, RH / 2 + 1, 2, 7);
+        g.setColor(new Color(255, 255, 255, 235));
+        g.fillRect(RW / 2 - 7, RH / 2, 6, 1);
+        g.fillRect(RW / 2 + 1, RH / 2, 6, 1);
+        g.fillRect(RW / 2, RH / 2 - 7, 1, 6);
+        g.fillRect(RW / 2, RH / 2 - 8, 1, 6);
+        g.fillRect(RW / 2, RH / 2 + 1, 1, 6);
+
+        if (haveTarget && state == PLAY) outline(g);
+
+        int ss = 26;
+        int barW = 9 * ss + 2;
+        int barX = RW / 2 - barW / 2;
+        int barY = RH - ss - 6;
+        g.setColor(new Color(0, 0, 0, 150));
+        g.fillRect(barX - 1, barY - 1, barW + 2, ss + 2);
+        for (int i = 0; i < 9; i++) {
+            int sx = barX + 1 + i * ss;
+            g.setColor(new Color(70, 70, 70, 200));
+            g.fillRect(sx, barY, ss - 1, ss);
+            g.setColor(new Color(120, 120, 120, 255));
+            g.drawRect(sx, barY, ss - 2, ss - 1);
+            g.drawImage(Blocks.ICON[hotbar[i]], sx + 5, barY + 5, 16, 16, null);
+            if (counts[i] > 0) {
+                text(g, Integer.toString(counts[i]), sx + ss - 4, barY + ss - 3, 10, 0xFFFFFF, true);
+            }
+        }
+        int selX = barX + 1 + slot * ss;
+        g.setColor(Color.WHITE);
+        g.drawRect(selX - 1, barY - 1, ss, ss + 1);
+        g.drawRect(selX - 2, barY - 2, ss + 2, ss + 3);
+
+        if (nameTimer > 0) {
+            String name = Lang.block(hotbar[slot]);
+            g.setFont(font(13));
+            int tw = g.getFontMetrics().stringWidth(name);
+            g.setColor(new Color(0, 0, 0, 130));
+            g.fillRect(RW / 2 - tw / 2 - 4, barY - 22, tw + 8, 16);
+            text(g, name, RW / 2, barY - 10, 13, 0xFFFFFF, true);
+        }
+
+        if (mode != CREATIVE) {
+            for (int i = 0; i < 10; i++) {
+                int hp = health - i * 2;
+                drawHeart(g, RW / 2 - 91 + i * 18, barY - 34, hp >= 2 ? 2 : hp == 1 ? 1 : 0);
+            }
+            for (int i = 0; i < 10; i++) {
+                int hun = hunger - i * 2;
+                drawHunger(g, RW / 2 + 91 - i * 18 - 9, barY - 34, hun >= 2 ? 2 : hun == 1 ? 1 : 0);
+            }
+            if (air < 20) {
+                int bubbles = (int) Math.ceil(air / 2.0);
+                for (int i = 0; i < bubbles; i++) drawBubble(g, RW / 2 + 91 - i * 18 - 9, barY - 54);
+            }
+        }
+
+        text(g, Lang.t(MODE_KEY[mode]), 8, 20, 13, 0xFFFFFF, false);
+        if (net != null && net.active) {
+            text(g, (net.host ? "Server · " : "LAN · ") + net.playerCount() + " "
+                    + Lang.t(Lang.PLAYERS), 8, 38, 12, 0xA8E8A8, false);
+        }
+        if (debug) {
+            String where = String.format("X %.1f  Y %.1f  Z %.1f", player.x, player.y, player.z);
+            String info = Lang.t(Lang.SEED) + ": " + seed + "   chunk "
+                    + ((int) Math.floor(player.x)) / 16 + "," + ((int) Math.floor(player.z)) / 16;
+            text(g, where, 8, 60, 12, 0xFFFF88, false);
+            text(g, info, 8, 76, 12, 0xFFFF88, false);
+            text(g, "FPS: " + (int) Math.round(fps) + "   " + Lang.t(Lang.DIST) + ": "
+                    + renderDistChunks + "   " + Lang.t(Lang.QUALITY) + ": "
+                    + (lowQuality ? Lang.t(Lang.LOW) : Lang.t(Lang.HIGH)), 8, 92, 12, 0xFFFF88, false);
+        }
+    }
+
+    private void drawHeart(Graphics2D g, int x, int y, int fill) {
+        for (int py = 0; py < 6; py++) {
+            for (int px = 0; px < 7; px++) {
+                if (HEART[py].charAt(px) != '1') continue;
+                int c = px < 3 ? fill : Math.min(fill, 2);
+                if (c == 0) g.setColor(new Color(70, 30, 30));
+                else if (c == 1) g.setColor(new Color(0xE04A4A));
+                else g.setColor(new Color(0xD01010));
+                g.fillRect(x + px, y + py, 1, 1);
+            }
+        }
+    }
+
+    private void drawHunger(Graphics2D g, int x, int y, int fill) {
+        g.setColor(fill > 0 ? new Color(0xC08A3E) : new Color(60, 48, 34));
+        g.fillRect(x + 2, y + 1, 5, 4);
+        g.setColor(fill > 1 ? new Color(0xE8C080) : (fill == 1 ? new Color(0xC08A3E) : new Color(60, 48, 34)));
+        g.fillRect(x + 3, y, 3, 2);
+        g.setColor(fill > 0 ? new Color(0xF0E6D0) : new Color(50, 50, 50));
+        g.fillRect(x + 1, y + 5, 2, 2);
+    }
+
+    private void drawBubble(Graphics2D g, int x, int y) {
+        g.setColor(new Color(0, 0, 0, 140));
+        g.fillRect(x, y, 7, 7);
+        g.setColor(new Color(0x9AD4FF));
+        g.fillRect(x + 1, y + 1, 5, 5);
+        g.setColor(new Color(0xE8F8FF));
+        g.fillRect(x + 2, y + 2, 2, 2);
+    }
+
+    private void outline(Graphics2D g) {
+        double scale = (RW / 2.0) / Math.tan(Math.toRadians(fov) / 2.0);
+        double cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+        double cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        double fx = cp * cy, fy = sp, fz = cp * sy;
+        double rx = -sy, rz = cy;
+        double ux = -cy * fy, uy = cp, uz = -sy * fy;
+        double ex = player.x, ey = player.eyeY(), ez = player.z;
+        double[] sxs = new double[8], sys = new double[8];
+        boolean[] ok = new boolean[8];
+        int k = 0;
+        for (int dz = 0; dz <= 1; dz++) {
+            for (int dy = 0; dy <= 1; dy++) {
+                for (int dx = 0; dx <= 1; dx++) {
+                    double vx = target[0] + dx - ex, vy = target[1] + dy - ey, vz = target[2] + dz - ez;
+                    double a = vx * rx + vz * rz;
+                    double b = vx * ux + vy * uy + vz * uz;
+                    double c = vx * fx + vy * fy + vz * fz;
+                    ok[k] = c > 0.08;
+                    if (ok[k]) {
+                        sxs[k] = RW / 2.0 + a / c * scale;
+                        sys[k] = RH / 2.0 - b / c * scale;
+                    }
+                    k++;
+                }
+            }
+        }
+        g.setColor(new Color(0x101010));
+        for (int a = 0; a < 8; a++) {
+            for (int b = a + 1; b < 8; b++) {
+                int diff = a ^ b;
+                if (diff != 1 && diff != 2 && diff != 4) continue;
+                if (!ok[a] || !ok[b]) continue;
+                g.drawLine((int) sxs[a], (int) sys[a], (int) sxs[b], (int) sys[b]);
+            }
+        }
+        if (breakTime > 0 && haveTarget) {
+            int id = world.get(target[0], target[1], target[2]);
+            double hard = Math.max(0.05, Blocks.HARD[id]);
+            double t = Math.min(1, breakTime / hard);
+            int sz = (int) (26 - 18 * t);
+            g.setColor(new Color(255, 255, 255, 90));
+            g.fillRect(RW / 2 - sz / 2, RH / 2 - sz / 2, sz, sz);
+        }
+    }
+
+    // ---------------------------------------------------------------- particles
+
+    private void addParticles(int x, int y, int z, int id) {
+        int n = particles == 0 ? 6 : particles == 1 ? 14 : 28;
+        int[] tex = Blocks.SIDE[id] != null ? Blocks.SIDE[id] : Blocks.SIDE[Blocks.STONE];
+        java.util.Random r = new java.util.Random();
+        for (int i = 0; i < n; i++) {
+            int c = tex[r.nextInt(256)];
+            parts.add(new double[]{
+                x + 0.15 + r.nextDouble() * 0.7, y + 0.15 + r.nextDouble() * 0.7,
+                z + 0.15 + r.nextDouble() * 0.7,
+                (r.nextDouble() - 0.5) * 2.4, 1.2 + r.nextDouble() * 2.2, (r.nextDouble() - 0.5) * 2.4,
+                0.7, c
+            });
+        }
+        if (parts.size() > 400) parts.subList(0, parts.size() - 400).clear();
+    }
+
+    private void updateParticles(double dt) {
+        for (int i = parts.size() - 1; i >= 0; i--) {
+            double[] p = parts.get(i);
+            p[6] -= dt;
+            if (p[6] <= 0) {
+                parts.remove(i);
+                continue;
+            }
+            p[3 + 0] += 0;
+            p[3] += 0;
+            p[4] -= 12 * dt;
+            p[0] += p[3] * dt;
+            p[1] += p[4] * dt;
+            p[2] += p[5] * dt;
+        }
+    }
+
+    private void drawParticles(Graphics2D g) {
+        if (parts.isEmpty()) return;
+        double scale = (RW / 2.0) / Math.tan(Math.toRadians(fov) / 2.0);
+        double cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+        double cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        double fx = cp * cy, fy = sp, fz = cp * sy;
+        double rx = -sy, rz = cy;
+        double ux = -cy * fy, uy = cp, uz = -sy * fy;
+        for (double[] p : parts) {
+            double vx = p[0] - player.x, vy = p[1] - player.eyeY(), vz = p[2] - player.z;
+            double a = vx * rx + vz * rz;
+            double b = vx * ux + vy * uy + vz * uz;
+            double c = vx * fx + vy * fy + vz * fz;
+            if (c < 0.3) continue;
+            int sx = (int) (RW / 2.0 + a / c * scale);
+            int sy2 = (int) (RH / 2.0 - b / c * scale);
+            int size = Math.max(1, (int) (scale * 0.06 / c));
+            g.setColor(new Color((int) p[7]));
+            g.fillRect(sx, sy2, size, size);
+        }
+    }
+
+    // ---------------------------------------------------------------- chat
+
+    private void drawChat(Graphics2D g) {
+        if (chatOpen) {
+            g.setColor(new Color(0, 0, 0, 170));
+            g.fillRect(4, RH - 210, RW - 8, 180);
+            int y = RH - 30;
+            for (int i = chatLines.size() - 1; i >= 0 && y > RH - 200; i--, y -= 16) {
+                text(g, chatLines.get(i), 12, y, 13, 0xFFFFFF, false);
+            }
+            g.setColor(new Color(0, 0, 0, 210));
+            int fy = RH - 26;
+            g.fillRect(4, fy, RW - 8, 22);
+            g.setColor(new Color(0xCFCFCF));
+            g.drawRect(4, fy, RW - 9, 21);
+            text(g, chatText, 12, fy + 16, 14, 0xFFFFFF, false);
+            if ((System.currentTimeMillis() / 450) % 2 == 0) {
+                g.setFont(font(14));
+                int w = g.getFontMetrics().stringWidth(chatText);
+                g.setColor(Color.WHITE);
+                g.fillRect(13 + w, fy + 4, 1, 15);
+            }
+        } else {
+            int y = RH - 76;
+            for (int i = chatLines.size() - 1; i >= 0 && y > RH - 240; i--, y -= 16) {
+                double age = chatAges.get(i);
+                int alpha = age > 8 ? 255 : (int) (255 * age / 8);
+                alpha = Math.max(0, Math.min(255, alpha));
+                g.setFont(font(13));
+                g.setColor(new Color(0, 0, 0, alpha / 2));
+                g.drawString(chatLines.get(i), 7, y + 1);
+                g.setColor(new Color(255, 255, 255, alpha));
+                g.drawString(chatLines.get(i), 6, y);
+            }
+            text(g, "T chat · E inventar · C zoom", 6, RH - 6, 11, 0xD8D8D8, false);
+        }
+    }
+
+    public void addChat(String line) {
+        chatLines.add(line);
+        chatAges.add(10.0);
+        while (chatLines.size() > 60) {
+            chatLines.remove(0);
+            chatAges.remove(0);
+        }
+    }
+
+    /** Used by the screenshot tool to show a chat example. */
+    public void addShotChat() {
+        addChat("Bekzod: salom, qalesan?");
+        addChat(playerName + ": yaxshi, dunyo zo'r");
+        addChat("/time night");
+        for (int i = 0; i < chatAges.size(); i++) chatAges.set(i, 9.0);
+    }
+
+    private void sendChat() {
+        String t = chatText.trim();
+        chatText = "";
+        chatOpen = false;
+        if (t.isEmpty()) return;
+        if (t.startsWith("/")) command(t.substring(1));
+        else {
+            if (net != null && net.active) net.send("CHAT " + playerName + " " + t);
+            addChat(playerName + ": " + t);
+        }
+    }
+
+    private void command(String body) {
+        String[] p = body.trim().split("\\s+");
+        String cmd = p[0].toLowerCase();
+        switch (cmd) {
+            case "yordam":
+            case "help":
+                addChat(Lang.t(Lang.C_HELP));
+                break;
+            case "gamemode": {
+                if (p.length < 2) {
+                    addChat(Lang.t(Lang.C_USAGE_GAMEMODE));
+                    break;
+                }
+                int m = parseMode(p[1]);
+                if (m < 0) {
+                    addChat(Lang.t(Lang.C_UNKNOWN_MODE) + p[1]);
+
+                    break;
+                }
+                mode = m;
+                flying = m == CREATIVE && flying;
+                addChat(Lang.t(Lang.C_MODE_NOW) + Lang.t(MODE_KEY[m]));
+                break;
+            }
+            case "give": {
+                if (p.length < 2) {
+                    addChat(Lang.t(Lang.C_USAGE_GIVE));
+                    break;
+                }
+                int id = blockId(p[1]);
+                if (id <= 0) {
+                    addChat(Lang.t(Lang.C_NO_BLOCK) + p[1]);
+                    break;
+                }
+                int n = 64;
+                if (p.length >= 3) {
+                    try {
+                        n = Math.max(1, Math.min(999, Integer.parseInt(p[2])));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                hotbar[slot] = id;
+                counts[slot] = n;
+                nameTimer = 2.0;
+                addChat(n + " x " + Lang.block(id) + Lang.t(Lang.C_GOT));
+                break;
+            }
+            case "tp": {
+                if (p.length < 4) {
+                    addChat(Lang.t(Lang.C_USAGE_TP));
+                    break;
+                }
+                try {
+                    player.x = Double.parseDouble(p[1]);
+                    player.y = Double.parseDouble(p[2]);
+                    player.z = Double.parseDouble(p[3]);
+                    player.vy = 0;
+                    world.ensureAround(player.x, player.z, 2, 32);
+                    addChat(Lang.t(Lang.C_TP) + fmt(player.x) + " " + fmt(player.y) + " " + fmt(player.z));
+                } catch (NumberFormatException ex) {
+                    addChat(Lang.t(Lang.C_BAD_NUMBER));
+                }
+                break;
+            }
+            case "time": {
+                if (p.length < 2) {
+                    addChat(Lang.t(Lang.C_USAGE_TIME));
+                    break;
+                }
+                String v = p[1].toLowerCase();
+                if (v.equals("day") || v.equals("kun")) dayTime = 0.5;
+                else if (v.equals("night") || v.equals("tun")) dayTime = 0.0;
+                else if (v.equals("set") && p.length >= 3) {
+                    try {
+                        dayTime = Math.max(0, Math.min(1, Double.parseDouble(p[2])));
+                    } catch (NumberFormatException ignored) {
+                    }
+                } else if (v.equals("add") && p.length >= 3) {
+                    try {
+                        dayTime = (dayTime + Double.parseDouble(p[2]) / 600.0) % 1.0;
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                addChat(Lang.t(Lang.C_TIME) + String.format("%.2f", dayTime));
+                break;
+            }
+            case "seed":
+                addChat(Lang.t(Lang.C_SEED) + seed);
+                break;
+            case "heal":
+                health = 20;
+                hunger = 20;
+                air = 20;
+                addChat(Lang.t(Lang.C_HEAL));
+                break;
+            case "kill":
+                health = 0;
+                die();
+                break;
+            case "spawn":
+                spawnPlayer();
+                addChat(Lang.t(Lang.C_SPAWN));
+                break;
+            case "fly":
+                flying = !flying;
+                if (flying && mode != CREATIVE) addChat(Lang.t(Lang.C_FLY_SURVIVAL));
+                addChat(Lang.t(flying ? Lang.C_FLY_ON : Lang.C_FLY_OFF));
+                break;
+            case "clear":
+                for (int i = 0; i < 9; i++) counts[i] = 0;
+                addChat(Lang.t(Lang.C_CLEAR));
+                break;
+            case "pos":
+                addChat(Lang.t(Lang.C_POS) + String.format("%.1f %.1f %.1f", player.x, player.y, player.z));
+                break;
+            case "say": {
+                String msg = body.length() > 3 ? body.substring(3).trim() : "";
+                if (msg.isEmpty()) {
+                    addChat(Lang.t(Lang.C_USAGE_SAY));
+                    break;
+                }
+                if (net != null && net.active) net.send("CHAT " + playerName + " " + msg);
+                addChat(playerName + ": " + msg);
+                break;
+            }
+            default:
+                addChat(Lang.t(Lang.C_UNKNOWN) + "/" + cmd);
+                break;
+        }
+    }
+
+    private static int parseMode(String s) {
+        s = s.toLowerCase();
+        if (s.equals("0") || s.equals("survival") || s.equals("omon")) return SURVIVAL;
+        if (s.equals("1") || s.equals("creative") || s.equals("ijodkor")) return CREATIVE;
+        if (s.equals("2") || s.equals("hardcore") || s.equals("xardkor")) return HARDCORE;
+        return -1;
+    }
+
+    private static int blockId(String s) {
+        try {
+            int id = Integer.parseInt(s);
+            return id > 0 && id < Blocks.COUNT ? id : -1;
+        } catch (NumberFormatException ignored) {
+        }
+        String q = s.toLowerCase().replace("'", "").replace("’", "");
+        for (int id = 1; id < Blocks.COUNT; id++) {
+            for (int l = 0; l < 4; l++) {
+                String name = Blocks.NAME_LANG[l][id];
+                if (name == null) continue;
+                if (name.toLowerCase().replace("'", "").replace("’", "").startsWith(q)) return id;
+            }
+        }
+        return -1;
+    }
+
+    // ---------------------------------------------------------------- input
+
+    private int dragSetting = -1;
+
+    public boolean heldTorch() {
+        return hotbar[slot] == Blocks.TORCH;
+    }
+
+    private boolean keysHeld(int k) {
+        return keys.contains(k);
+    }
+
+    @Override
+    public void keyPressed(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.VK_F11) {
+            if (fullscreenAction != null) fullscreenAction.run();
+            return;
+        }
+        if (state == INTRO) {
+            if (k == KeyEvent.VK_SPACE || k == KeyEvent.VK_ESCAPE || k == KeyEvent.VK_ENTER) {
+                afterIntro();
+            }
+            return;
+        }
+        if (chatOpen) {
+            if (k == KeyEvent.VK_ESCAPE) {
+                chatOpen = false;
+                chatText = "";
+            } else if (k == KeyEvent.VK_ENTER) {
+                sendChat();
+            } else if (k == KeyEvent.VK_BACK_SPACE) {
+                if (!chatText.isEmpty()) chatText = chatText.substring(0, chatText.length() - 1);
+            }
+            return;
+        }
+        if (editField != 0) {
+            if (k == KeyEvent.VK_BACK_SPACE) {
+                String v = editValue();
+                if (!v.isEmpty()) setEditValue(v.substring(0, v.length() - 1));
+                return;
+            }
+            if (k == KeyEvent.VK_ENTER) {
+                if (editField == 1 && state == MODE) startWorld();
+                else editField = 0;
+                return;
+            }
+            if (k == KeyEvent.VK_ESCAPE) {
+                editField = 0;
+                return;
+            }
+        }
+        keys.add(k);
+        if (k == KeyEvent.VK_ESCAPE) {
+            if (state == PLAY) {
+                state = PAUSE;
+                release();
+            } else if (state == PAUSE || state == INVENTORY) {
+                state = PLAY;
+                grab();
+            } else if (state == SETTINGS) {
+                state = settingsBack;
+                editField = 0;
+                saveConfig();
+                if (state != PLAY) release();
+            } else if (state == MODE || state == MULTIPLAYER) {
+                state = TITLE;
+            } else if (state == LANG) {
+                if (langBackTo != -1) state = langBackTo;
+            }
+            return;
+        }
+        if (state != PLAY) return;
+        if (k == KeyEvent.VK_T) {
+            chatOpen = true;
+            chatText = "";
+            release();
+        } else if (k == KeyEvent.VK_SLASH) {
+            chatOpen = true;
+            chatText = "/";
+            release();
+        } else if (k == KeyEvent.VK_E) {
+            state = INVENTORY;
+            release();
+        } else if (k == KeyEvent.VK_F3) {
+            debug = !debug;
+        } else if (k == KeyEvent.VK_F && mode == CREATIVE) {
+            flying = !flying;
+            addChat(Lang.t(flying ? Lang.C_FLY_ON : Lang.C_FLY_OFF));
+        } else if (k >= KeyEvent.VK_1 && k <= KeyEvent.VK_9) {
+            slot = k - KeyEvent.VK_1;
+            nameTimer = 2.0;
+        }
+    }
+
+    @Override
+    public void keyReleased(KeyEvent e) {
+        keys.remove(e.getKeyCode());
+    }
+
+    @Override
+    public void keyTyped(KeyEvent e) {
+        char c = e.getKeyChar();
+        if (c < 32 || c == 127) return;
+        if (chatOpen) {
+            if (chatText.length() < 120) chatText += c;
+            return;
+        }
+        if (editField != 0) {
+            String v = editValue();
+            if (v.length() < 40) setEditValue(v + c);
+        }
+    }
+
+    private String editValue() {
+        if (editField == 1) return seedText;
+        if (editField == 2) return playerName;
+        if (editField == 3) return ipText;
+        return "";
+    }
+
+    private void setEditValue(String v) {
+        if (editField == 1) seedText = v;
+        else if (editField == 2) playerName = v;
+        else if (editField == 3) ipText = v;
+    }
+
+    private int toGameX(int x) {
+        return (int) (x * (double) RW / Math.max(1, getWidth()));
+    }
+
+    private int toGameY(int y) {
+        return (int) (y * (double) RH / Math.max(1, getHeight()));
+    }
+
+    @Override
+    public void mousePressed(MouseEvent e) {
+        requestFocusInWindow();
+        gx = toGameX(e.getX());
+        gy = toGameY(e.getY());
+        mouseX = gx;
+        mouseY = gy;
+        boolean left = SwingUtilities.isLeftMouseButton(e);
+
+        if (state == INTRO) {
+            afterIntro();
+            return;
+        }
+        if (state == PLAY) {
+            if (!grabbed) {
+                grab();
+                return;
+            }
+            if (chatOpen) {
+                chatOpen = false;
+                chatText = "";
+                return;
+            }
+            if (left) {
+                leftDown = true;
+                mine(0.0001);
+            } else {
+                rightDown = true;
+                place();
+            }
+            return;
+        }
+        if (state == TITLE) {
+            for (int i = 0; i < titleB.length; i++) {
+                if (!titleB[i].contains(gx, gy)) continue;
+                if (i == 0) state = MODE;
+                else if (i == 1) state = MULTIPLAYER;
+                else if (i == 2) {
+                    settingsBack = TITLE;
+                    state = SETTINGS;
+                } else if (i == 3) {
+                    langBackTo = TITLE;
+                    state = LANG;
+                } else {
+                    saveConfig();
+                    System.exit(0);
+                }
+                return;
+            }
+        } else if (state == LANG) {
+            for (int i = 0; i < 4; i++) {
+                if (langB[i].contains(gx, gy)) {
+                    Lang.current = i;
+                    saveConfig();
+                    if (firstRun) {
+                        firstRun = false;
+                        state = TITLE;
+                        startMusic();
+                    }
+                    return;
+                }
+            }
+            if (langBackTo != -1 && langBack.contains(gx, gy)) state = langBackTo;
+        } else if (state == MODE) {
+            for (int i = 0; i < 3; i++) {
+                if (modeB[i].contains(gx, gy)) mode = i;
+            }
+            if (seedR.contains(gx, gy)) editField = 1;
+            else if (startR.contains(gx, gy)) startWorld();
+            else if (modeBackR.contains(gx, gy)) {
+                editField = 0;
+                state = TITLE;
+            } else editField = 0;
+        } else if (state == MULTIPLAYER) {
+            if (nameR.contains(gx, gy)) editField = 2;
+            else if (ipR.contains(gx, gy)) editField = 3;
+            else if (hostR.contains(gx, gy)) {
+                editField = 0;
+                hostGame();
+            } else if (joinR.contains(gx, gy)) {
+                editField = 0;
+                joinGame();
+            } else if (mpBackR.contains(gx, gy)) {
+                editField = 0;
+                state = TITLE;
+            } else editField = 0;
+        } else if (state == SETTINGS) {
+            if (fullB.contains(gx, gy)) {
+                if (fullscreenAction != null) fullscreenAction.run();
+                return;
+            }
+            if (settingsBackR.contains(gx, gy)) {
+                state = settingsBack;
+                saveConfig();
+                if (state != PLAY) release();
+                return;
+            }
+            for (int i = 0; i < setRows.length; i++) {
+                Rectangle r = setRows[i];
+                if (!r.contains(gx, gy)) continue;
+                boolean plus = gx > r.x + r.width - 40;
+                boolean minus = gx < r.x + 40;
+                if (!plus && !minus) plus = true;
+                changeSetting(i, plus ? 1 : -1);
+                return;
+            }
+        } else if (state == PAUSE) {
+            for (int i = 0; i < pauseB.length; i++) {
+                if (!pauseB[i].contains(gx, gy)) continue;
+                if (i == 0) {
+                    state = PLAY;
+                    grab();
+                } else if (i == 1) {
+                    state = INVENTORY;
+                } else if (i == 2) {
+                    settingsBack = PAUSE;
+                    state = SETTINGS;
+                } else if (i == 3) {
+                    leaveWorld();
+                } else {
+                    saveConfig();
+                    System.exit(0);
+                }
+                return;
+            }
+        } else if (state == INVENTORY) {
+            if (invCloseR.contains(gx, gy)) {
+                state = PLAY;
+                grab();
+                return;
+            }
+            for (int i = 0; i < 18; i++) {
+                int id = i + 1;
+                if (id >= Blocks.COUNT) break;
+                int x = invX + (i % 9) * invCell;
+                int y = invY + (i / 9) * invCell;
+                if (gx >= x && gx < x + invCell - 4 && gy >= y && gy < y + invCell - 4) {
+                    hotbar[slot] = id;
+                    counts[slot] = mode == CREATIVE ? 0 : 64;
+                    nameTimer = 2.0;
+                    addChat(Lang.t(Lang.C_SELECTED) + Lang.block(id));
+                    return;
+                }
+            }
+        } else if (state == DEAD) {
+            if (deadB[0].contains(gx, gy)) {
+                if (mode == HARDCORE) {
+                    mode = SURVIVAL;
+                    newWorld(System.nanoTime());
+                } else {
+                    health = 20;
+                    hunger = 20;
+                    air = 20;
+                    spawnPlayer();
+                    addChat(Lang.t(Lang.C_RESPAWNED));
+                }
+                state = PLAY;
+                grab();
+            } else if (deadB[1].contains(gx, gy)) {
+                leaveWorld();
+            }
+        }
+    }
+
+    private void changeSetting(int i, int dir) {
+        switch (i) {
+            case 0: baseFov = clampD(baseFov + dir * 5, 30, 110); fov = baseFov * zoom; break;
+            case 1:
+                renderDistChunks = clampInt(renderDistChunks + dir * 4, 4, 16);
+                break;
+            case 2: vsync = !vsync; break;
+            case 3: {
+                int[] caps = {0, 30, 60, 90, 120, 144};
+                int idx = 0;
+                for (int c = 0; c < caps.length; c++) if (caps[c] == fpsCap) idx = c;
+                idx = (idx + dir + caps.length) % caps.length;
+                fpsCap = caps[idx];
+                break;
+            }
+            case 4: particles = clampInt(particles + dir, 0, 2); break;
+            case 5: brightness = clampD(brightness + dir * 0.1, 0, 1); break;
+            case 6:
+                soundVolume = clampD(soundVolume + dir * 0.1, 0, 1);
+                Sounds.volume = soundVolume;
+                Sounds.setEnabled(soundVolume > 0.01);
+                Sounds.play("click");
+                break;
+            case 7:
+                lowQuality = !lowQuality;
+                makeRenderer();
+                break;
+            default: break;
+        }
+        saveConfig();
+    }
+
+    private void startWorld() {
+        long s;
+        String t = seedText.trim();
+        if (t.isEmpty()) s = System.nanoTime();
+        else {
+            try {
+                s = Long.parseLong(t);
+            } catch (NumberFormatException ex) {
+                s = t.hashCode();
+            }
+        }
+        newWorld(s);
+        resetInventory();
+        saveConfig();
+        state = PLAY;
+        startMusic();
+        grab();
+    }
+
+    private void leaveWorld() {
+        if (net != null) {
+            net.close();
+            net = null;
+        }
+        others.clear();
+        release();
+        state = TITLE;
+        startMusic();
+    }
+
+    @Override
+    public void mouseReleased(MouseEvent e) {
+        dragSetting = -1;
+        leftDown = false;
+        rightDown = false;
+        breakTime = 0;
+    }
+
+    @Override
+    public void mouseDragged(MouseEvent e) {
+        mouseMoved(e);
+    }
+
+    @Override
+    public void mouseMoved(MouseEvent e) {
+        gx = toGameX(e.getX());
+        gy = toGameY(e.getY());
+        mouseX = gx;
+        mouseY = gy;
+        if (state != PLAY || !grabbed || chatOpen) return;
+        int cx = getWidth() / 2, cy = getHeight() / 2;
+        int dx = e.getX() - cx, dy = e.getY() - cy;
+        if (dx == 0 && dy == 0) return;
+        player.yaw += dx * sensitivity / Math.max(0.3, zoom);
+        player.pitch -= dy * sensitivity / Math.max(0.3, zoom);
+        if (player.pitch > 1.54) player.pitch = 1.54;
+        if (player.pitch < -1.54) player.pitch = -1.54;
+        centerMouse();
+    }
+
+    @Override
+    public void mouseWheelMoved(MouseWheelEvent e) {
+        if (state != PLAY) return;
+        slot = (slot + e.getWheelRotation()) % 9;
+        if (slot < 0) slot += 9;
+        nameTimer = 2.0;
+    }
+
+    @Override
+    public void mouseEntered(MouseEvent e) {
+    }
+
+    @Override
+    public void mouseExited(MouseEvent e) {
+    }
+
+    @Override
+    public void mouseClicked(MouseEvent e) {
+    }
+
+    private void grab() {
+        if (robot == null) {
+            try {
+                robot = new Robot();
+            } catch (Exception ex) {
+                return;
+            }
+        }
+        grabbed = true;
+        setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+        centerMouse();
+        keys.clear();
+    }
+
+    private void release() {
+        grabbed = false;
+        setCursor(Cursor.getDefaultCursor());
+        keys.clear();
+        leftDown = false;
+        rightDown = false;
+    }
+
+    private void centerMouse() {
+        if (robot == null || movingMouse) return;
+        try {
+            Point p = getLocationOnScreen();
+            movingMouse = true;
+            robot.mouseMove(p.x + getWidth() / 2, p.y + getHeight() / 2);
+            movingMouse = false;
+        } catch (Exception ex) {
+            grabbed = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- picking
+
+    private void pickTarget() {
+        haveTarget = false;
+        double cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+        double dx = Math.cos(player.yaw) * cp, dy = sp, dz = Math.sin(player.yaw) * cp;
+        double ox = player.x, oy = player.eyeY(), oz = player.z;
+        int px = (int) Math.floor(ox), py = (int) Math.floor(oy), pz = (int) Math.floor(oz);
+        for (double d = 0.05; d < 6.0; d += 0.02) {
+            int bx = (int) Math.floor(ox + dx * d);
+            int by = (int) Math.floor(oy + dy * d);
+            int bz = (int) Math.floor(oz + dz * d);
+            if (bx == px && by == py && bz == pz) continue;
+            if (world.solid(bx, by, bz)) {
+                target[0] = bx;
+                target[1] = by;
+                target[2] = bz;
+                target[3] = px;
+                target[4] = py;
+                target[5] = pz;
+                haveTarget = true;
+                return;
+            }
+            px = bx;
+            py = by;
+            pz = bz;
+        }
+    }
+
+    private void mine(double dt) {
+        if (!haveTarget) {
+            breakTime = 0;
+            return;
+        }
+        int x = target[0], y = target[1], z = target[2];
+        int id = world.get(x, y, z);
+        if (id == Blocks.BEDROCK || id == Blocks.WATER || y < 1) return;
+        if (x != breakX || y != breakY || z != breakZ) {
+            breakX = x;
+            breakY = y;
+            breakZ = z;
+            breakTime = 0;
+        }
+        breakTime += dt;
+        double hard = Blocks.HARD[id];
+        if (mode == CREATIVE) hard = 0.02;
+        if (breakTime >= hard) {
+            breakTime = 0;
+            world.set(x, y, z, Blocks.AIR);
+            addParticles(x, y, z, id);
+            Sounds.play("break");
+            if (net != null && net.active) {
+                net.send("BLOCK " + x + " " + y + " " + z + " " + Blocks.AIR);
+                logEdit(x, y, z, Blocks.AIR);
+            }
+            if (mode != CREATIVE) {
+                for (int i = 0; i < 9; i++) if (hotbar[i] == id) counts[i] += 1;
+                if (!hasBlock(id)) {
+                    hotbar[slot] = id;
+                    counts[slot] = 1;
+                }
+            }
+        }
+    }
+
+    private boolean hasBlock(int id) {
+        for (int b : hotbar) if (b == id) return true;
+        return false;
+    }
+
+    private void place() {
+        if (!haveTarget) return;
+        int x = target[3], y = target[4], z = target[5];
+        if (y < 0 || y >= World.H) return;
+        if (world.solid(x, y, z)) return;
+        if (overlaps(x, y, z)) return;
+        int id = hotbar[slot];
+        if (id == Blocks.AIR) return;
+        if (mode != CREATIVE && counts[slot] <= 0) return;
+        world.set(x, y, z, id);
+        if (mode != CREATIVE) counts[slot]--;
+        Sounds.play("place");
+        if (net != null && net.active) {
+            net.send("BLOCK " + x + " " + y + " " + z + " " + id);
+            logEdit(x, y, z, id);
+        }
+    }
+
+    private void logEdit(int x, int y, int z, int id) {
+        if (!net.host) return;
+        synchronized (editLog) {
+            if (editLog.size() > 40000) editLog.remove(0);
+            editLog.add(new int[]{x, y, z, id});
+        }
+    }
+
+    private boolean overlaps(int x, int y, int z) {
+        return player.x + Player.RADIUS > x && player.x - Player.RADIUS < x + 1
+                && player.z + Player.RADIUS > z && player.z - Player.RADIUS < z + 1
+                && player.y + Player.HEIGHT > y && player.y < y + 1;
+    }
+}
