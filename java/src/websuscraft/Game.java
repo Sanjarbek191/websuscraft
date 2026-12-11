@@ -107,6 +107,9 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     // 0=forward, 1=back, 2=left, 3=right, 4=sprint, 5=jump, 6=inventory, 7=place, 8=break, 9=chat, 10=pause, 11=toggle sprint, 12=toggle crouch
     private int keyBindingIndex = -1;
     private String keyBindingLabel = "";
+    private int sectionSelected = -1;
+    private MouseEvent lastClick = null;
+    private boolean inSectionList = false;
 
     private final int[] hotbar = {
         Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
@@ -1092,7 +1095,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         text(g, Lang.t(Lang.MP_TIP), RW / 2, 410, 12, 0xA8A8A8, true);
     }
 
-    int settingsPage = 0; // 0=Graphics, 1=Controls, 2=Sound, 3=Language, 4=Mouse, 5=Mods/Shaders
+    int settingsPage = 0; // 0=Graphics, 1=Controls, 2=Sound, 3=Language, 4=Mouse, 5=Mods/Shaders, 6=Sections list
     private void drawSettings(Graphics2D g) {
         text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 62, 30, 0xEDEDED, true);
         String pageTitle = "";
@@ -1102,9 +1105,49 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         else if (settingsPage == 3) pageTitle = "Language";
         else if (settingsPage == 4) pageTitle = "Mouse";
         else if (settingsPage == 5) pageTitle = "Mods/Shaders";
+        else if (settingsPage == 6) pageTitle = "Sections";
         text(g, pageTitle, RW / 2, 90, 24, 0xFFFF88, true);
-        // Back button
-        button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
+        // Back button (from section list) or home (from section pages)
+        if (settingsPage == 6) {
+            button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
+        } else {
+            button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
+        }
+        // Sections list page
+        if (settingsPage == 6) {
+            String[] sectionLabels = {
+                "Graphics", "Controls", "Sound", "Mouse", "Language", "Mods/Shaders", "Fullscreen (F11)"
+            };
+            for (int i = 0; i < sectionLabels.length; i++) {
+                Rectangle r = new Rectangle(210, 150 + i * 44, 380, 36);
+                boolean hover = r.contains(mouseX, mouseY);
+                g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
+                g.fillRect(r.x, r.y, r.width, r.height);
+                g.setColor(new Color(0x161616));
+                g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+                text(g, sectionLabels[i], r.x + 20, r.y + r.height - 8, 14, 0xE0E0E0, true);
+                // Highlight selected section
+                if (sectionSelected == i) {
+                    g.setColor(new Color(0xFFD700));
+                    g.drawRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4);
+                }
+                if (r.contains(mouseX, mouseY) && lastClick != null && SwingUtilities.isLeftMouseButton(lastClick)) {
+                    sectionSelected = i;
+                    if (i < 6) {
+                        settingsPage = i;
+                        sectionSelected = -1;
+                        inSectionList = false;
+                    }
+                }
+            }
+            // Back from list
+            if (settingsBackR.contains(mouseX, mouseY) && lastClick != null && SwingUtilities.isLeftMouseButton(lastClick)) {
+                settingsPage = 0;
+                sectionSelected = -1;
+                inSectionList = false;
+            }
+            return;
+        }
         // Graphics page
         if (settingsPage == 0) {
             String[] glabels = {
