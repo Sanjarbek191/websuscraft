@@ -667,7 +667,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         gg.fillPolygon(new int[]{cx - cs, cx, cx, cx - cs},
                 new int[]{by, by + cs / 2, by + cs, by + cs / 2}, 4);
         gg.setColor(new Color(160, 205, 255, (int) (alpha * 200)));
-        gg.fillPolygon(new int[]{cx + cs, cx + cs, cx, cx + cs},
+        gg.fillPolygon(new int[]{cx, cx + cs, cx + cs, cx},
                 new int[]{by + cs / 2, by, by + cs / 2, by + cs}, 4);
         gg.setFont(font(13));
         String hint = Lang.t(Lang.INTRO_HINT);
@@ -785,7 +785,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private void drawLang(Graphics2D g) {
         text(g, Lang.t(Lang.LANG_TITLE), RW / 2, 88, 30, 0xEDEDED, true);
         for (int i = 0; i < 4; i++) {
-            button(g, langB[i], Lang.t(Lang.LANGS[i]), langB[i].contains(mouseX, mouseY), Lang.current == i);
+            button(g, langB[i], Lang.LANGS[i], langB[i].contains(mouseX, mouseY), Lang.current == i);
         }
         text(g, Lang.t(Lang.LANG_HINT), RW / 2, 340, 12, 0xC0C0C0, true);
         if (langBackTo != -1) {
@@ -798,7 +798,6 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         text(g, Lang.t(Lang.PICK_MODE), RW / 2, 110, 14, 0xC8C8C8, true);
         for (int i = 0; i < 3; i++) {
             boolean sel = mode == i;
-
             button(g, modeB[i], (sel ? "> " : "") + Lang.t(MODE_KEY[i]), modeB[i].contains(mouseX, mouseY));
         }
         field(g, seedR, Lang.t(Lang.SEED), seedText, editField == 1);
@@ -819,7 +818,6 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     }
 
     private void drawSettings(Graphics2D g) {
-        text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 110, 30, 0xEDEDED, true);
         text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 62, 30, 0xEDEDED, true);
         String[] labels = {
             Lang.t(Lang.FOV), Lang.t(Lang.DIST), Lang.t(Lang.VSYNC), Lang.t(Lang.FPS_CAP),
@@ -881,8 +879,6 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private void drawInventory(Graphics2D g) {
         g.setColor(new Color(0, 0, 0, 170));
         g.fillRect(0, 0, RW, RH);
-        g.setColor(new Color(0, 0, 0, 170));
-        g.fillRect(0, 0, RW, RH);
         text(g, Lang.t(Lang.INV_TITLE), RW / 2, 118, 24, 0xEDEDED, true);
         text(g, Lang.t(Lang.INV_HINT), RW / 2, 138, 12, 0xC0C0C0, true);
         for (int i = 0; i < 18; i++) {
@@ -905,7 +901,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     // ---------------------------------------------------------------- hud
 
     private static final String[] HEART = {
-        "0110110", "1111111", "1111111", "0110110", "0011100", "0001000"
+        "0110110", "1111111", "1111111", "0111110", "0011100", "0001000"
     };
 
     private void drawHud(Graphics2D g) {
@@ -918,7 +914,6 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         g.fillRect(RW / 2 - 7, RH / 2, 6, 1);
         g.fillRect(RW / 2 + 1, RH / 2, 6, 1);
         g.fillRect(RW / 2, RH / 2 - 7, 1, 6);
-        g.fillRect(RW / 2, RH / 2 - 8, 1, 6);
         g.fillRect(RW / 2, RH / 2 + 1, 1, 6);
 
         if (haveTarget && state == PLAY) outline(g);
@@ -1203,7 +1198,6 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
                 int m = parseMode(p[1]);
                 if (m < 0) {
                     addChat(Lang.t(Lang.C_UNKNOWN_MODE) + p[1]);
-
                     break;
                 }
                 mode = m;
