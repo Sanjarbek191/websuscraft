@@ -2,7 +2,7 @@ package websuscraft;
 
 /**
  * Every text in the game in four languages: new Uzbek (Latin), old Uzbek
- * (Cyrillic), Russian and English.
+ * (Cyrillic), Russian and English. Index 0 is the key.
  */
 public final class Lang {
     public static final int LOTIN = 0, KIRILL = 1, RUS = 2, ENG = 3;
@@ -11,6 +11,7 @@ public final class Lang {
 
     public static int current = LOTIN;
 
+    // menu and screens
     public static final int TITLE_NEW = 1, TITLE_MP = 2, TITLE_SETTINGS = 3, TITLE_QUIT = 4,
             TITLE_LANG = 5, NEW_WORLD = 6, PICK_MODE = 7, MODE_SURVIVAL = 8, MODE_CREATIVE = 9,
             MODE_HARDCORE = 10, SEED = 11, START = 12, BACK = 13,
@@ -25,6 +26,7 @@ public final class Lang {
             INTRO_HINT = 56, HINT = 57, BREAK_HINT = 58, HINT_MINIMAL = 59, HINT_MEDIUM = 60,
             HINT_MANY = 61, SAVED = 62, MODE_LINE = 63;
 
+    // chat commands and game messages
     public static final int C_HELP = 70, C_USAGE_GAMEMODE = 71, C_UNKNOWN_MODE = 72,
             C_MODE_NOW = 73, C_USAGE_GIVE = 74, C_NO_BLOCK = 75, C_GOT = 76,
             C_USAGE_TP = 77, C_TP = 78, C_BAD_NUMBER = 79, C_USAGE_TIME = 80,

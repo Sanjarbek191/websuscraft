@@ -63,6 +63,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     public double sensitivity = 0.0026;
     public boolean debug = false;
     public boolean lowQuality = false;
+    public int qualityLevel = 1; // 0=Past, 1=Orta, 2=Yuqori
     public boolean vsync = true;
     public int fpsCap = 0;
     public int particles = 1;
@@ -173,7 +174,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
 
     /** Low quality draws the world at half size, then scales it up. */
     private void makeRenderer() {
-        renderer = lowQuality ? new Renderer(RW / 2, RH / 2) : new Renderer(RW * 4 / 5, RH * 4 / 5);
+        int q = lowQuality ? 0 : qualityLevel;
+        renderer = q == 0 ? new Renderer(RW / 2, RH / 2) : q == 1 ? new Renderer(RW * 4 / 5, RH * 4 / 5) : new Renderer(RW, RH);
     }
 
     // ---------------------------------------------------------------- config
@@ -201,7 +203,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
                     case "particles": particles = clampInt(Integer.parseInt(v), 0, 2); break;
                     case "bright": brightness = clampD(Double.parseDouble(v), 0, 1); break;
                     case "sound": soundVolume = clampD(Double.parseDouble(v), 0, 1); break;
-                    case "quality": lowQuality = v.equals("0"); break;
+                    case "quality": lowQuality = v.equals("0"); qualityLevel = v.equals("0") ? 0 : v.equals("1") ? 1 : 2; break;
                     case "sens": sensitivity = clampD(Double.parseDouble(v), 0.0012, 0.006); break;
                     default: break;
                 }
@@ -223,7 +225,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         sb.append("particles=").append(particles).append('\n');
         sb.append("bright=").append(brightness).append('\n');
         sb.append("sound=").append(soundVolume).append('\n');
-        sb.append("quality=").append(lowQuality ? 0 : 1).append('\n');
+        sb.append("quality=").append(qualityLevel).append('\n');
         sb.append("sens=").append(sensitivity).append('\n');
         try {
             File f = cfgFile();
@@ -832,7 +834,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
                     : Lang.t(Lang.HINT_MANY),
             (int) Math.round(brightness * 100) + "%",
             (int) Math.round(soundVolume * 100) + "%",
-            lowQuality ? Lang.t(Lang.LOW) : Lang.t(Lang.HIGH)
+            qualityLevel == 0 ? Lang.t(Lang.LOW) : qualityLevel == 1 ? Lang.t(Lang.MID) : Lang.t(Lang.HIGH)
         };
         for (int i = 0; i < setRows.length; i++) {
             Rectangle r = setRows[i];
@@ -1660,7 +1662,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
                 Sounds.play("click");
                 break;
             case 7:
-                lowQuality = !lowQuality;
+                qualityLevel = (qualityLevel + dir + 3) % 3;
+                lowQuality = qualityLevel == 0;
                 makeRenderer();
                 break;
             default: break;

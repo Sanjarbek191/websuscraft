@@ -3,7 +3,7 @@ package websuscraft;
 import java.awt.image.BufferedImage;
 import java.util.Random;
 
-/** Block ids, their names in four languages, breaking times and 16x16 textures. */
+/** Block ids, their Uzbek names, breaking times and 16x16 pixel textures drawn in code. */
 public final class Blocks {
     public static final int AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4,
             PLANKS = 5, LOG = 6, LEAVES = 7, SAND = 8, BRICK = 9, BEDROCK = 10, WATER = 11,

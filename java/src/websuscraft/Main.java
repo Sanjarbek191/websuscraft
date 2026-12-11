@@ -13,7 +13,8 @@ public final class Main {
 
     public static void main(String[] args) throws Exception {
         if (args.length >= 2 && args[0].equals("--shot")) {
-            Shot.write(args[1]);
+            int ql = args.length >= 3 ? Integer.parseInt(args[2]) : 1;
+            Shot.write(args[1], ql);
             return;
         }
         if (args.length >= 2 && args[0].equals("--bench")) {

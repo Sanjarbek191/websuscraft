@@ -41,7 +41,7 @@ public final class Net implements Closeable {
     private final BlockingQueue<String> incoming = new LinkedBlockingQueue<>();
     private volatile boolean closed = true;
 
-    /** Opens a server that listens on the given port. */
+    /** Opens a server. Returns the port that was used. */
     public void host(int port) throws IOException {
         close();
         host = true;

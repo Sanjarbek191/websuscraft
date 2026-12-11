@@ -1,21 +1,19 @@
-# build chiqindilari
-node_modules/
-dist/
-build/
-release/
-data/
-java/build/
-java/resources/sounds/
-
-# maxfiy fayllar
-.env*
+node_modules
+dist
+release
+win-unpacked
+.DS_Store
+*.log
 .wrangler
 .dev.vars
-.freebuff/
-.cloud-attachments/
-
-# tizim
-*.log
-*.class
-.DS_Store
-Thumbs.db
+.env*
+data
+*.jar
+*.exe
+*.zip
+*.apk
+*.bak
+*.bak.broken
+*.stub.bak
+*.stub
+java/build/

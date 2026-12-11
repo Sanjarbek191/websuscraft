@@ -30,6 +30,7 @@ public final class Renderer {
     private static final int[][] DIRS = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
+    private static final double[] AO = {0.8, 0.9, 0.7, 0.85, 0.6, 0.9};
     private static final double[] SHADE = {0.74, 0.74, 1.0, 0.52, 0.88, 0.88};
 
     public Renderer(int w, int h) {
@@ -86,10 +87,8 @@ public final class Renderer {
             gTop = colorScale(0x123050, gamma);
             gBot = colorScale(0x24507F, gamma);
         }
-        fogR = (gBot >> 16) & 255;
-        fogG = (gBot >> 8) & 255;
-        fogB = gBot & 255;
-
+        // Fog color based on sun color
+        fogR = (gBot >> 16) & 255; fogG = (gBot >> 8) & 255; fogB = gBot & 255;
         for (int y = 0; y < h; y++) {
             double t = y / (double) Math.max(1, h - 1);
             int c = blend(gTop, gBot, t);
@@ -101,7 +100,7 @@ public final class Renderer {
         if (!underwater) {
             drawSun(sunA, 0xFFF1B0, 0.045, gamma);
             drawSun(sunA + Math.PI, 0xD8DCE8, 0.032, gamma);
-            drawClouds();
+            drawClouds(g);
         }
 
         // ------------------------------------------------------------ terrain
@@ -136,25 +135,41 @@ public final class Renderer {
                             + (ez - (bz + 0.5)) * dir[2];
                     if (ndot <= 0) continue;
                     int[] tex = d == 2 || d == 3
-                            ? (Blocks.TOP[id] != null ? Blocks.TOP[id] : Blocks.SIDE[id])
-                            : (Blocks.SIDE[id] != null ? Blocks.SIDE[id] : Blocks.TOP[id]);
-                    if (tex == null) tex = Blocks.SIDE[Blocks.STONE];
-                    boolean lit = ny >= world.skyAt(nx, nz);
-                    double shade = SHADE[d] * (lit ? dayLight : 0.40) * gamma;
-                    if (id == Blocks.WATER) shade *= 0.92;
-                    if (id == Blocks.TORCH) shade = 1.0;
-                    if (torchOn) {
-                        double tdx = bx + 0.5 - torchX, tdy = by + 0.5 - torchY, tdz = bz + 0.5 - torchZ;
-                        double td = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
-                        if (td < 10) shade = Math.min(1.0, shade + (1.0 - td / 10.0) * 0.75);
-                    }
-                    double dist = Math.sqrt(d2);
-                    double ft = (dist - 30) / Math.max(1.0, far - 30);
-                    if (ft < 0) ft = 0;
-                    if (ft > 1) ft = 1;
-                    ft *= ft;
-                    drawFace(bx, by, bz, d, tex, shade, ft, id * 8 + d);
-                    lastFaces++;
+            ? (Blocks.TOP[id] != null ? Blocks.TOP[id] : Blocks.SIDE[id])
+            : (Blocks.SIDE[id] != null ? Blocks.SIDE[id] : Blocks.TOP[id]);
+            if (tex == null) tex = Blocks.SIDE[Blocks.STONE];
+            boolean lit = ny >= world.skyAt(nx, nz);
+            // AO based on quality level: 0=Past(no AO), 1=Orta(partial), 2=Yuqori(full)
+            double ao = 1.0;
+            if (g.qualityLevel > 0) {
+                int occ = 0;
+                int[] ap = dir[0] != 0 ? new int[]{0, 1, 0} : new int[]{1, 0, 0};
+                int[] aq = dir[2] != 0 ? new int[]{1, 0, 0} : new int[]{0, 0, 1};
+                for (int a = -1; a <= 1; a++) for (int b2 = -1; b2 <= 1; b2++) {
+                    if (a == 0 && b2 == 0) continue;
+                    int ox = bx + dir[0] + a * ap[0] + b2 * aq[0];
+                    int oy = by + dir[1] + a * ap[1] + b2 * aq[1];
+                    int oz = bz + dir[2] + a * ap[2] + b2 * aq[2];
+                    if (world.opaque(ox, oy, oz)) occ++;
+                }
+                ao = 1.0 - occ * (g.qualityLevel == 2 ? 0.55 : 0.42) / 8.0;
+            }
+            double shade = SHADE[d] * (lit ? dayLight : 0.40) * gamma * ao;
+            if (id == Blocks.WATER) shade *= 0.92;
+            if (id == Blocks.TORCH) shade = 1.0;
+            if (torchOn) {
+                double tdx = bx + 0.5 - torchX, tdy = by + 0.5 - torchY, tdz = bz + 0.5 - torchZ;
+                double td = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
+                if (td < 10) shade = Math.min(1.0, shade + (1.0 - td / 10.0) * 0.75);
+            }
+            double dist = Math.sqrt(d2);
+            double ft = (dist - 30) / Math.max(1.0, far - 30);
+            if (ft < 0) ft = 0;
+            if (ft > 1) ft = 1;
+            ft *= ft;
+            drawFace(bx, by, bz, d, tex, shade, ft, id * 8 + d);
+            lastFaces++;
+
                 }
                 drawn++;
             }
@@ -216,29 +231,35 @@ public final class Renderer {
         g2.dispose();
     }
 
-    private void drawClouds() {
-        double yCloud = 112;
+    private void drawClouds(Game g) {
+        double yCloud = 112 + Math.sin(g.dayTime * 0.5) * 10;
         int cell = 24;
         int baseX = (int) Math.floor(ex / cell) * cell;
         int baseZ = (int) Math.floor(ez / cell) * cell;
         int range = 9;
-        int[] white = new int[256];
-        for (int i = 0; i < 256; i++) white[i] = 0xFFF7FBFF;
         for (int cz = -range; cz <= range; cz++) {
             for (int cx = -range; cx <= range; cx++) {
                 double wx = baseX + cx * cell;
                 double wz = baseZ + cz * cell;
                 double nn = World.noise(wx / 95.0, wz / 95.0, 4242);
                 if (nn < 0.60) continue;
+                // Height variation for clouds
+                double heightVar = Math.sin(wx / 50.0) * Math.cos(wz / 50.0) * 8;
+                double cloudY = yCloud + heightVar;
                 double[][] v = {
-                    {wx, yCloud, wz},
-                    {wx + cell, yCloud, wz},
-                    {wx + cell, yCloud, wz + cell},
-                    {wx, yCloud, wz + cell}
+                    {wx, cloudY, wz},
+                    {wx + cell, cloudY, wz},
+                    {wx + cell, cloudY, wz + cell},
+                    {wx, cloudY, wz + cell}
                 };
                 double[] uu = {0, 1, 1, 0}, vv = {0, 0, 1, 1};
                 if (!project(v, uu, vv)) continue;
-                rasterFace(white, 0.97, 0.0, 100000);
+                // More transparent clouds further away
+                double dist = Math.sqrt(wx * wx + wz * wz) / (range * cell * 24);
+                double alpha = Math.max(0.3, 0.95 - dist * 0.1);
+                int[] white = new int[1024];
+                java.util.Arrays.fill(white, 0xFFFFFFFF);
+                rasterFace(white, 0.97, 0.0, (int) (100000 * alpha));
             }
         }
     }

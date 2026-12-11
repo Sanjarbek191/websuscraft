@@ -9,7 +9,7 @@ import javax.imageio.ImageIO;
 public final class Shot {
     private Shot() {}
 
-    public static void write(String dir) throws Exception {
+    public static void write(String dir, int qualityLevel) throws Exception {
         File out = new File(dir);
         if (!out.exists() && !out.mkdirs()) throw new IllegalStateException("papka yaratilmadi: " + dir);
 
@@ -17,29 +17,35 @@ public final class Shot {
 
         Game intro = new Game();
         intro.state = Game.INTRO;
+        intro.qualityLevel = qualityLevel;
         setIntroTime(intro, 1.6);
         save(intro, new File(out, "intro.png"));
 
         Game lang = new Game();
         lang.state = Game.LANG;
+        lang.qualityLevel = qualityLevel;
         save(lang, new File(out, "lang.png"));
 
         Game title = new Game();
         title.state = Game.TITLE;
+        title.qualityLevel = qualityLevel;
         save(title, new File(out, "title.png"));
 
         Game mode = new Game();
         mode.state = Game.MODE;
         mode.mode = Game.SURVIVAL;
+        mode.qualityLevel = qualityLevel;
         save(mode, new File(out, "mode.png"));
 
         Game mp = new Game();
         mp.state = Game.MULTIPLAYER;
         mp.status = Lang.t(Lang.SERVER_OPEN) + Game.PORT;
+        mp.qualityLevel = qualityLevel;
         save(mp, new File(out, "multiplayer.png"));
 
         Game settings = new Game();
         settings.state = Game.SETTINGS;
+        settings.qualityLevel = qualityLevel;
         save(settings, new File(out, "settings.png"));
 
         Game survival = new Game();
@@ -51,6 +57,7 @@ public final class Shot {
         survival.health = 16;
         survival.hunger = 15;
         survival.addShotChat();
+        survival.qualityLevel = qualityLevel;
         save(survival, new File(out, "survival.png"));
 
         Game night = new Game();
@@ -72,11 +79,13 @@ public final class Shot {
         creative.player.pitch = -0.15;
         creative.flying = true;
         creative.player.y = creative.player.y + 26;
+        creative.qualityLevel = qualityLevel;
         save(creative, new File(out, "creative.png"));
 
         Game russian = new Game();
         russian.state = Game.TITLE;
         Lang.current = Lang.RUS;
+        russian.qualityLevel = qualityLevel;
         save(russian, new File(out, "title-ru.png"));
 
         Game english = new Game();
