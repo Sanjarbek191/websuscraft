@@ -1,2 +1,166 @@
-# websuscraft
-WebsusCraft — blokli o'yin (Java, keyinchalik Android)
+<div align="center">
+
+# ​⛏️ WebsusCraft
+
+**Blokli o'yin — PC uchun. O'zbek tilida.**
+
+🌐 **Til / Язык / Language:** [🇺🇿 O'zbek](README.md) · [🇷🇺 Русский](README.ru.md) · [🇬🇧 English](README.en.md)
+
+![Versiya](https://img.shields.io/badge/versiya-2.2.1-brightgreen?style=for-the-badge)
+![Java](https://img.shields.io/badge/Java-17-orange?style=for-the-badge&logo=openjdk)
+![Litsenziya](https://img.shields.io/badge/litsenziya-MIT-blue?style=for-the-badge)
+![Platforma](https://img.shields.io/badge/platforma-Windows-0078D6?style=for-the-badge&logo=windows)
+
+</div>
+
+---
+
+## ✨ Nima bor
+
+| | Xususiyat | Tavsif |
+|---|---|---|
+| 🌍 | **Cheksiz dunyo** | Dunyo siz yurgan sari yaratiladi, chegarasi yo'q |
+| 🎮 | **3 rejim** | Survival, Creative, Hardcore |
+| 🧱 | **Bloklar va crafting** | Qazib oling, quring, asbob yasang |
+| 🎨 | **Grafika** | Yorug'lik, soya, ambient occlusion, gradient osmon, shaffof suv |
+| ⚙️ | **Sifat darajalari** | Past / O'rta / Yuqori — eski kompyuterda ham ishlaydi |
+| 🧩 | **Mod va shader** | `mods/` va `shaders/` papkasiga o'z faylingizni tashlang |
+| 🌐 | **4 til** | O'zbek (lotin), o'zbek (kirill), rus, ingliz |
+| 💬 | **Komandalar** | `/gamemode`, `/give`, `/tp`, `/time`, `/seed`, `/heal` va boshqalar |
+| 🖥️ | **Multiplayer** | LAN va IP orqali birga o'ynash |
+
+---
+
+## 🚀 O'rnatish
+
+### 1. Yuklab olish
+
+Eng so'nggi versiyani bu yerdan oling: **[Releases](../../releases)**
+
+- **`WebsusCraft-Setup.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
+- **`WebsusCraft-portable.zip`** — o'rnatmasdan ishlatish uchun
+
+### 2. Ishga tushirish
+
+Setup faylini ishga tushiring va ko'rsatmalarga ergashing. O'yin menyuda paydo bo'ladi.
+
+Yoki zip ni ochib, `WebsusCraft.exe` ni ishga tushiring.
+
+> **Talab:** Windows 10/11, Java 17 (setup o'zi o'rnatadi).
+
+---
+
+## 🧩 Mod qo'shish
+
+O'yin papkasida `mods/` papkasi bor. Har mod — o'z papkasi, ichida `mod.json`:
+
+```json
+{
+  "id": "building_mod",
+  "name": "Building Mod",
+  "version": "1.0",
+  "blocks": [
+    { "id": "marble", "name": "Marble", "color": "#E8E4DC", "hardness": 2 }
+  ],
+  "items": [
+    { "id": "marble_brick", "name": "Marble Brick", "color": "#DDD8CF" }
+  ],
+  "recipes": [
+    { "out": "marble_brick", "count": 4, "in": ["marble"] }
+  ]
+}
+```
+
+O'yinni qayta ishga tushiring — mod menyuda **Modlar** bo'limida ko'rinadi.
+
+---
+
+## 🎨 Shader qo'shish
+
+`shaders/` papkasiga yangi papka yarating, ichida `shader.json`:
+
+```json
+{
+  "name": "Cinematic",
+  "tint": [1.05, 1.0, 0.92],
+  "saturation": 1.15,
+  "brightness": 1.02,
+  "fog": [0.75, 0.82, 0.92],
+  "fogStart": 0.35,
+  "waterWave": 0.3,
+  "vignette": 0.25,
+  "shadows": true
+}
+```
+
+Shader menyudan tanlanadi yoki o'chiriladi.
+
+---
+
+## 💻 Komandalar
+
+| Komanda | Vazifasi |
+|---|---|
+| `/gamemode <0\|1\|2>` | Rejimni almashtirish |
+| `/give <blok> <soni>` | Blok olish |
+| `/tp <x> <y> <z>` | Boshqa joyga o'tish |
+| `/time <kun\|tun>` | Vaqtni o'zgartirish |
+| `/seed` | Dunyo urug'ini ko'rish |
+| `/heal` | Jonni to'ldirish |
+| `/spawn` | Boshlanish nuqtasiga qaytish |
+| `/fly` | Uchish rejimi |
+| `/yordam` | Barcha komandalar |
+
+---
+
+## 🛠️ Manbadan yig'ish
+
+```bash
+git clone https://github.com/Sanjarbek191/websuscraft.git
+cd websuscraft
+javac -encoding UTF-8 -d java/build/classes java/src/websuscraft/*.java
+java -cp java/build/classes websuscraft.Main
+```
+
+Jar yasash:
+
+```bash
+cd java/build/classes
+jar cfe ../../release/WebsusCraft.jar websuscraft.Main websuscraft sounds
+```
+
+---
+
+## 📊 Tezlik
+
+O'lchangan FPS (Render distance = 8):
+
+| Sifat | FPS |
+|---|---|
+| Past | ~60 |
+| O'rta | ~60 |
+| Yuqori | ~39 |
+
+---
+
+## 🗺️ Reja
+
+- [x] Cheksiz dunyo, 3 rejim, crafting
+- [x] Ambient occlusion va sifat darajalari
+- [x] 4 tilli menyu
+- [x] Tezlik optimizatsiyasi
+- [ ] Mod va shader tizimi (2.3.0)
+- [ ] Android versiyasi (APK)
+- [ ] PC ↔ Android crossplay
+
+---
+
+## 📄 Litsenziya
+
+MIT — o'zgartiring, tarqating, o'rganing.
+
+<div align="center">
+
+**Websus Studio tomonidan yaratilgan** ❤️
+
+</div>
