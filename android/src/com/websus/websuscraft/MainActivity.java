@@ -11,11 +11,16 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
 
 public class MainActivity extends Activity {
+    private static final String TAG = "WebsusCraftActions";
 
     private GLSurfaceView glView;
     private GLES20Renderer renderer;
+    private TextView infoText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,6 +49,33 @@ public class MainActivity extends Activity {
         titleLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         root.addView(txt, titleLp);
 
+        // Small indicator: fps and selected block
+        TextView infoText = new TextView(this);
+        infoText.setText("FPS: -- / Block: --");
+        infoText.setTextSize(14);
+        infoText.setTextColor(0xFFFFFFFF);
+        FrameLayout.LayoutParams infoLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        infoLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        infoLp.topMargin = dp(32);
+        root.addView(infoText, infoLp);
+        this.infoText = infoText;
+
+        // Update info text periodically (every 500ms) from renderer state
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final Runnable updateInfo = new Runnable() {
+            @Override public void run() {
+                if (renderer != null && renderer.player != null) {
+                    int f = (int) renderer.fpsEma;
+                    int b = renderer.selectedBlock;
+                    String blockName = b >= 0 && b < Blocks.NAME.length ? Blocks.NAME[b] : "--";
+                    infoText.setText("FPS: " + f + " / Block: " + blockName);
+                }
+                handler.postDelayed(this, 500);
+            }
+        };
+        handler.post(updateInfo);
+
         // Joystick (bottom-left): custom view writes renderer.joyX/joyY
         JoystickView joy = new JoystickView(this, renderer);
         int joySize = dp(140);
@@ -52,10 +84,12 @@ public class MainActivity extends Activity {
         joyLp.setMargins(dp(16), 0, 0, dp(16));
         root.addView(joy, joyLp);
 
-        // Jump button (bottom-right)
+        // Jump button (bottom-right, large)
         Button jump = new Button(this);
         jump.setText("Sakrash");
-        jump.setTextSize(16);
+        jump.setTextSize(18);
+        jump.setMinimumWidth(dp(110));
+        jump.setMinimumHeight(dp(56));
         FrameLayout.LayoutParams jumpLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         jumpLp.gravity = Gravity.BOTTOM | Gravity.RIGHT;
@@ -70,34 +104,80 @@ public class MainActivity extends Activity {
         });
         root.addView(jump, jumpLp);
 
-        // Drag anywhere else on the GL view to look around
+        // Destroy button (bottom-right, above jump)
+        Button destroy = new Button(this);
+        destroy.setText("Sindirish");
+        destroy.setTextSize(18);
+        destroy.setMinimumWidth(dp(110));
+        destroy.setMinimumHeight(dp(56));
+        FrameLayout.LayoutParams destroyLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        destroyLp.gravity = Gravity.BOTTOM | Gravity.RIGHT;
+        destroyLp.setMargins(0, 0, dp(24), dp(128));
+        destroy.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) renderer.destroyHeld = true;
+                else if (e.getActionMasked() == MotionEvent.ACTION_UP
+                        || e.getActionMasked() == MotionEvent.ACTION_CANCEL) renderer.destroyHeld = false;
+                return true;
+            }
+        });
+        root.addView(destroy, destroyLp);
+
+        // Place button (bottom-right, above destroy)
+        Button place = new Button(this);
+        place.setText("Qo'yish");
+        place.setTextSize(18);
+        place.setMinimumWidth(dp(110));
+        place.setMinimumHeight(dp(56));
+        FrameLayout.LayoutParams placeLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        placeLp.gravity = Gravity.BOTTOM | Gravity.RIGHT;
+        placeLp.setMargins(0, 0, dp(24), dp(216));
+        place.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) renderer.placeHeld = true;
+                else if (e.getActionMasked() == MotionEvent.ACTION_UP
+                        || e.getActionMasked() == MotionEvent.ACTION_CANCEL) renderer.placeHeld = false;
+                return true;
+            }
+        });
+        root.addView(place, placeLp);
+
+        // Camera drag on the GL view. Buttons and joystick sit above it and
+        // receive their own touches first, so this listener only handles
+        // drags that start on the world. Bottom strip is excluded anyway.
         glView.setOnTouchListener(new View.OnTouchListener() {
             float lastX, lastY;
             boolean down;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                // Player is created on the GL thread; guard until ready.
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        lastX = e.getX(); lastY = e.getY(); down = true;
-                        break;
-                    case MotionEvent.ACTION_MOVE:
-                        if (!down || renderer.player == null) break;
-                        float dx = e.getX() - lastX;
-                        float dy = e.getY() - lastY;
-                        if (dx != 0) renderer.player.yaw += dx * 0.005;
-                        if (dy != 0) {
-                            renderer.player.pitch = clampPitch(renderer.player.pitch - dy * 0.005);
-                        }
-                        lastX = e.getX(); lastY = e.getY();
-                        break;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        down = false;
-                        break;
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    lastX = e.getX(); lastY = e.getY(); down = true; return true;
+                }
+                if (action == MotionEvent.ACTION_MOVE && down && renderer.player != null) {
+                    float dx = e.getX() - lastX;
+                    float dy = e.getY() - lastY;
+                    renderer.player.yaw += dx * 0.005;
+                    renderer.player.pitch = clampPitch(renderer.player.pitch - dy * 0.005);
+                    lastX = e.getX(); lastY = e.getY();
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    down = false;
                 }
                 return true;
             }
         });
+
+        // Ensure overlay views are above GL surface and clickable
+        root.setOnClickListener(null);
+        txt.bringToFront();
+        infoText.bringToFront();
+        joy.bringToFront();
+        jump.bringToFront();
+        destroy.bringToFront();
+        place.bringToFront();
 
         setContentView(root);
     }

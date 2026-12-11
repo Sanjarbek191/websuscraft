@@ -44,12 +44,20 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     private final Map<Long, ChunkMesh> cpu = new HashMap<>(); // java-side cache, rebuilt when visDirty
 
     private long lastFrameNs = 0;
-    private float fpsEma = 0f;
+    private float fpsEmaVal = 0f;
     private int frameN = 0;
 
     // movement input, set from MainActivity touch handlers (GL thread reads)
     public volatile float joyX = 0f, joyY = 0f; // -1..1, joyY: forward is -1 (up on screen)
     public volatile boolean jumpHeld = false;
+    public volatile boolean destroyHeld = false;
+    public volatile boolean placeHeld = false;
+    public volatile int selectedBlock = -1;
+    public volatile int brokenCount = 0;
+    public volatile int placedCount = 0;
+    public volatile float fpsEma = 0f;
+    int hitX, hitY, hitZ;
+    int lastHitEmptyX = Integer.MIN_VALUE, lastHitEmptyY, lastHitEmptyZ;
 
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
@@ -115,11 +123,12 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         if (dt <= 0) dt = 1f / 60f;
         if (dt > 0.1f) dt = 0.1f;
         float inst = 1f / dt;
-        fpsEma = fpsEma == 0 ? inst : fpsEma * 0.92f + inst * 0.08f;
+        fpsEmaVal = fpsEmaVal == 0 ? inst : fpsEmaVal * 0.92f + inst * 0.08f;
+        fpsEma = fpsEmaVal;
         if (++frameN % 120 == 0) {
             Log.i(TAG, "fps~" + (int) fpsEma + " ms=" + (int) (dt * 1000)
                     + " chunks=" + gpu.size() + " px=" + (int) player.x + ","
-                    + (int) player.y + "," + (int) player.z);
+                    + (int) player.y + "," + (int) player.z + " broken=" + brokenCount + " placed=" + placedCount + " sel=" + selectedBlock);
         }
 
         updatePlayer(dt);
@@ -139,6 +148,25 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
         // modelView (identity model) gives view-space depth for fog
         System.arraycopy(view, 0, modelView, 0, 16);
+
+        // handle destroy/place per frame when held
+        if (destroyHeld) {
+            int id = player.selectedBlock;
+            if (id >= 0) {
+                int bx = hitX, by = hitY, bz = hitZ;
+                world.set(bx, by, bz, Blocks.AIR);
+                brokenCount++;
+            }
+            destroyHeld = false; // single press per tap
+        }
+        if (placeHeld) {
+            int bx = lastHitEmptyX, by = lastHitEmptyY, bz = lastHitEmptyZ;
+            if (bx != Integer.MIN_VALUE) {
+                world.set(bx, by, bz, Blocks.GRASS);
+                placedCount++;
+            }
+            placeHeld = false; // single press per tap
+        }
 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         GLES20.glUseProgram(prog);
@@ -180,6 +208,35 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         }
         double speed = 4.3;
         player.step(world, dt, forward, strafe, jumpHeld, false, false, speed);
+        // raycast to find selected block in front of player
+        player.selectedBlock = raycastBlock();
+    }
+
+    /** Raycast from player eye position forward to find first solid block. Returns block id or -1. */
+    private int raycastBlock() {
+        double ox = player.x;
+        double oy = player.eyeY();
+        double oz = player.z;
+        double dirX = player.dirX();
+        double dirZ = player.dirZ();
+        double dirY = Math.sin(player.pitch);
+        // sample along the ray up to 5 blocks
+        for (float t = 0.5f; t <= 5.0f; t += 0.25f) {
+            int bx = (int) Math.floor(ox + dirX * t);
+            int by = (int) Math.floor(oy + dirY * t);
+            int bz = (int) Math.floor(oz + dirZ * t);
+            int id = world.get(bx, by, bz);
+            if (id != Blocks.AIR && Blocks.solid(id)) {
+                hitX = bx; hitY = by; hitZ = bz;
+                int px = bx - (dirX > 0 ? 1 : dirX < 0 ? -1 : 0);
+                int pz = bz - (dirZ > 0 ? 1 : dirZ < 0 ? -1 : 0);
+                int py = by - (dirY > 0 ? 1 : dirY < 0 ? -1 : 0);
+                lastHitEmptyX = px; lastHitEmptyY = py; lastHitEmptyZ = pz;
+                return id;
+            }
+            lastHitEmptyX = bx; lastHitEmptyY = by; lastHitEmptyZ = bz;
+        }
+        return -1;
     }
 
     private void streamChunks() {
