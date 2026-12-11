@@ -3,7 +3,7 @@ package websuscraft;
 import java.awt.image.BufferedImage;
 import java.util.Random;
 
-/** Block ids, their Uzbek names, breaking times and 32x32 pixel textures drawn in code. */
+/** Block ids, their Uzbek names, breaking times and 32x32 smooth, soft textures drawn in code. */
 public final class Blocks {
     public static final int AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4,
             PLANKS = 5, LOG = 6, LEAVES = 7, SAND = 8, BRICK = 9, BEDROCK = 10, WATER = 11,
@@ -91,6 +91,34 @@ public final class Blocks {
         return r.nextInt(amount * 2 + 1) - amount;
     }
 
+    // One 3x3 box blur pass. Wraps around the edges so a texture stays
+    // tileable and has no hard line where it repeats.
+    private static int[] blurOnce(int[] src) {
+        int[] dst = new int[TEX_SIZE * TEX_SIZE];
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                int sr = 0, sg = 0, sb = 0;
+                for (int dy = -1; dy <= 1; dy++) {
+                    int ny = ((y + dy) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = ((x + dx) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
+                        int c = src[texIdx(ny, nx)];
+                        sr += (c >> 16) & 255;
+                        sg += (c >> 8) & 255;
+                        sb += (c >>> 24) == 0 ? 0 : c & 255;
+                    }
+                }
+                dst[texIdx(y, x)] = col(sr / 9, sg / 9, sb / 9);
+            }
+        }
+        return dst;
+    }
+
+    // Two blur passes: removes pixel dots, keeps the soft detail.
+    private static int[] smooth(int[] src) {
+        return src == null ? null : blurOnce(blurOnce(src));
+    }
+
     private static void build() {
         Random r = new Random(7);
         TOP[GRASS] = grassTop(r);
@@ -114,6 +142,11 @@ public final class Blocks {
         TOP[CACTUS] = SIDE[CACTUS] = cactus(new Random(26));
         TOP[GRAVEL] = SIDE[GRAVEL] = gravel(new Random(27));
         TOP[TORCH] = SIDE[TORCH] = torch(new Random(28));
+        TOP[STONE] = SIDE[STONE];
+        for (int id = 1; id < COUNT; id++) {
+            if (SIDE[id] != null) SIDE[id] = smooth(SIDE[id]);
+            if (TOP[id] != null && TOP[id] != SIDE[id]) TOP[id] = smooth(TOP[id]);
+        }
         for (int id = 1; id < COUNT; id++) {
             int[] tex = SIDE[id] != null ? SIDE[id] : TOP[id];
             if (tex == null) tex = SIDE[STONE];
