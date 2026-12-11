@@ -956,7 +956,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
             int[] tex = Blocks.SIDE[Blocks.DIRT];
             for (int ty = 0; ty < RH; ty++) {
                 for (int tx = 0; tx < RW; tx++) {
-                    int c = tex[((ty / 5) % 16) * 16 + ((tx / 5) % 16)];
+                    int c = tex[((ty / 5) % 32) * 32 + ((tx / 5) % 32)];
                     int r = ((c >> 16) & 255) * 42 / 100;
                     int gg = ((c >> 8) & 255) * 42 / 100;
                     int b = (c & 255) * 42 / 100;
@@ -1445,7 +1445,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         int[] tex = Blocks.SIDE[id] != null ? Blocks.SIDE[id] : Blocks.SIDE[Blocks.STONE];
         java.util.Random r = new java.util.Random();
         for (int i = 0; i < n; i++) {
-            int c = tex[r.nextInt(256)];
+            int c = tex[r.nextInt(tex.length)];
             parts.add(new double[]{
                 x + 0.15 + r.nextDouble() * 0.7, y + 0.15 + r.nextDouble() * 0.7,
                 z + 0.15 + r.nextDouble() * 0.7,

@@ -316,7 +316,7 @@ public final class Renderer {
         return true;
     }
 
-    private final int[] lut = new int[256];
+    private final int[] lut = new int[1024];
     private int[] lutTex;
     private double lutShade = -1;
     public static int lastFaces;
@@ -334,10 +334,10 @@ public final class Renderer {
         if (lutUsed[slot] && lutKeys[slot] == cacheKey) return lutCache[slot];
         int[] lut = lutCache[slot];
         if (lut == null) {
-            lut = new int[256];
+            lut = new int[1024];
             lutCache[slot] = lut;
         }
-        for (int i = 0; i < 256; i++) {
+        for (int i = 0; i < tex.length && i < 1024; i++) {
             int c = tex[i];
             int r = (int) (((c >> 16) & 255) * shade);
             int gg = (int) (((c >> 8) & 255) * shade);
@@ -361,7 +361,7 @@ public final class Renderer {
     /**
      * One triangle with incremental edge functions. Texture coordinates and
      * depth are interpolated in screen space, which is fast and close enough
-     * for 16 pixel textures.
+     * for 32 pixel textures.
      */
     private void tri(int i0, int i1, int i2, int[] tex) {
         double x0 = sx[i0], y0 = sy[i0], x1 = sx[i1], y1 = sy[i1], x2 = sx[i2], y2 = sy[i2];
@@ -419,13 +419,13 @@ public final class Renderer {
                             zb[idx] = izp;
                             double uu = (w0 * u0 + w1 * u1 + w2 * u2) * invArea;
                             double vv = (w0 * v0 + w1 * v1 + w2 * v2) * invArea;
-                            int tx = (int) (uu * 16);
-                            int ty = (int) (vv * 16);
+                            int tx = (int) (uu * 32);
+                            int ty = (int) (vv * 32);
                             if (tx < 0) tx = 0;
-                            if (tx > 15) tx = 15;
+                            if (tx > 31) tx = 31;
                             if (ty < 0) ty = 0;
-                            if (ty > 15) ty = 15;
-                            int c = tex[ty * 16 + tx];
+                            if (ty > 31) ty = 31;
+                            int c = tex[ty * 32 + tx];
                             if ((c >>> 24) != 0) px[idx] = c;
                         }
                     }

@@ -3,7 +3,7 @@ package websuscraft;
 import java.awt.image.BufferedImage;
 import java.util.Random;
 
-/** Block ids, their Uzbek names, breaking times and 16x16 pixel textures drawn in code. */
+/** Block ids, their Uzbek names, breaking times and 32x32 pixel textures drawn in code. */
 public final class Blocks {
     public static final int AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4,
             PLANKS = 5, LOG = 6, LEAVES = 7, SAND = 8, BRICK = 9, BEDROCK = 10, WATER = 11,
@@ -24,9 +24,6 @@ public final class Blocks {
         {"", "Ўтли блок", "Тупроқ", "Тош", "Харсанг тош", "Ёғоч тахта", "Ёғоч", "Барглар",
             "Қум", "Ғишт", "Асос тош", "Сув", "Кўмир рудаси", "Темир рудаси", "Олтин рудаси",
             "Олмос рудаси", "Шиша", "Кактус", "Шағал", "Машъал"},
-        {"", "Трава", "Земля", "Камень", "Булыжник", "Доски", "Бревно", "Листва", "Песок",
-            "Кирпич", "Бедрок", "Вода", "Угольная руда", "Железная руда", "Золотая руда",
-            "Алмазная руда", "Стекло", "Кактус", "Гравий", "Факел"},
         {"", "Grass block", "Dirt", "Stone", "Cobblestone", "Oak planks", "Log", "Leaves",
             "Sand", "Bricks", "Bedrock", "Water", "Coal ore", "Iron ore", "Gold ore",
             "Diamond ore", "Glass", "Cactus", "Gravel", "Torch"}
@@ -38,6 +35,7 @@ public final class Blocks {
     public static final int[][] SIDE = new int[COUNT][];
     public static final int[][] TOP = new int[COUNT][];
     public static final BufferedImage[] ICON = new BufferedImage[COUNT];
+    public static final int TEX_SIZE = 32;
 
     private Blocks() {}
 
@@ -81,8 +79,12 @@ public final class Blocks {
         return v < 0 ? 0 : v > 255 ? 255 : v;
     }
 
+    private static int texIdx(int x, int y) {
+        return y * TEX_SIZE + x;
+    }
+
     private static int[] blank() {
-        return new int[256];
+        return new int[TEX_SIZE * TEX_SIZE];
     }
 
     private static int n(Random r, int amount) {
@@ -120,10 +122,10 @@ public final class Blocks {
     }
 
     private static BufferedImage icon(int[] tex) {
-        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                img.setRGB(x, y, tex[y * 16 + x]);
+        BufferedImage img = new BufferedImage(TEX_SIZE, TEX_SIZE, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                img.setRGB(x, y, tex[texIdx(x, y)]);
             }
         }
         return img;
@@ -131,11 +133,11 @@ public final class Blocks {
 
     private static int[] grassTop(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 11);
                 int patch = (x * 5 + y * 11) % 19 < 2 ? -13 : 0;
-                t[y * 16 + x] = col(88 + v / 2, 132 + v + patch, 56 + v / 2);
+                t[texIdx(y, x)] = col(88 + v / 2, 132 + v + patch, 56 + v / 2);
             }
         }
         return t;
@@ -143,11 +145,11 @@ public final class Blocks {
 
     private static int[] grassSide(Random r) {
         int[] t = dirt(r);
-        for (int x = 0; x < 16; x++) {
-            int depth = 3 + (x * 7 % 3);
+        int depth = 3 + (r.nextInt(3) + 1);
+        for (int x = 0; x < TEX_SIZE; x++) {
             for (int y = 0; y < depth; y++) {
                 int v = n(r, 8);
-                t[y * 16 + x] = col(88 + v / 2, 128 + v, 55 + v / 2);
+                t[texIdx(y, x)] = col(88 + v / 2, 128 + v, 55 + v / 2);
             }
         }
         return t;
@@ -155,11 +157,11 @@ public final class Blocks {
 
     private static int[] dirt(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 10);
                 int speck = r.nextInt(11) == 0 ? -14 : 0;
-                t[y * 16 + x] = col(136 + v + speck, 98 + v + speck, 68 + v + speck);
+                t[texIdx(y, x)] = col(136 + v + speck, 98 + v + speck, 68 + v + speck);
             }
         }
         return t;
@@ -167,12 +169,12 @@ public final class Blocks {
 
     private static int[] stone(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 8);
-                int blotch = ((x / 4) * 3 + (y / 5) * 7) % 11 == 0 ? -12 : 0;
+                int blotch = ((x / 8) * 3 + (y / 9) * 7) % 11 == 0 ? -12 : 0;
                 int g = 127 + v + blotch;
-                t[y * 16 + x] = col(g, g, g);
+                t[texIdx(y, x)] = col(g, g, g);
             }
         }
         return t;
@@ -180,14 +182,14 @@ public final class Blocks {
 
     private static int[] cobble(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                int shift = (y / 4) * 3;
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                int shift = (y / 8) * 3;
                 boolean mortar = (x + shift) % 5 == 0 || y % 4 == 0;
                 int cell = (x + shift) / 5 + (y / 4) * 13;
                 int base = 108 + new Random(cell * 31L + 3).nextInt(34);
                 int v = n(r, 5);
-                t[y * 16 + x] = mortar ? col(74 + v, 74 + v, 74 + v) : col(base + v, base + v, base + v);
+                t[texIdx(y, x)] = mortar ? col(74 + v, 74 + v, 74 + v) : col(base + v, base + v, base + v);
             }
         }
         return t;
@@ -195,15 +197,18 @@ public final class Blocks {
 
     private static int[] planks(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            int row = y / 4;
-            int base = 168 + new Random(row * 91L + 5).nextInt(22);
-            for (int x = 0; x < 16; x++) {
-                boolean line = y % 4 == 3;
+        int[] baseColors = new int[4];
+        for (int i = 0; i < 4; i++) {
+            baseColors[i] = 168 + new Random(i * 91L + 5).nextInt(22);
+        }
+        for (int y = 0; y < TEX_SIZE; y++) {
+            int row = y / 8;
+            for (int x = 0; x < TEX_SIZE; x++) {
+                boolean line = y % 8 == 7;
                 boolean seam = (x + row * 6) % 9 == 0;
-                int v = line ? base - 40 : seam ? base - 22 : base;
+                int v = line ? baseColors[row] - 40 : seam ? baseColors[row] - 22 : baseColors[row];
                 int j = n(r, 5);
-                t[y * 16 + x] = col(v + j, (int) (v * 0.78) + j, (int) (v * 0.50) + j);
+                t[texIdx(y, x)] = col(v + j, (int) (v * 0.78) + j, (int) (v * 0.50) + j);
             }
         }
         return t;
@@ -211,16 +216,16 @@ public final class Blocks {
 
     private static int[] logSide(Random r) {
         int[] t = blank();
-        int[] column = new int[16];
-        for (int x = 0; x < 16; x++) {
+        int[] column = new int[TEX_SIZE];
+        for (int x = 0; x < TEX_SIZE; x++) {
             column[x] = 96 + new Random(x * 13L + 1).nextInt(26);
         }
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int base = column[x];
                 int v = n(r, 6);
                 if (x % 5 == 0) base -= 12;
-                t[y * 16 + x] = col(base + v, (int) (base * 0.76) + v, (int) (base * 0.48) + v);
+                t[texIdx(y, x)] = col(base + v, (int) (base * 0.76) + v, (int) (base * 0.48) + v);
             }
         }
         return t;
@@ -228,13 +233,13 @@ public final class Blocks {
 
     private static int[] logTop(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                double dx = x - 7.5, dy = y - 7.5;
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                double dx = x - TEX_SIZE / 2.0, dy = y - TEX_SIZE / 2.0;
                 int ring = ((int) (Math.sqrt(dx * dx + dy * dy) * 1.6)) % 2;
                 int base = ring == 0 ? 176 : 148;
                 int v = n(r, 6);
-                t[y * 16 + x] = col(base + v, (int) (base * 0.80) + v, (int) (base * 0.55) + v);
+                t[texIdx(y, x)] = col(base + v, (int) (base * 0.80) + v, (int) (base * 0.55) + v);
             }
         }
         return t;
@@ -242,11 +247,11 @@ public final class Blocks {
 
     private static int[] leaves(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 14);
                 int hole = r.nextInt(10) < 2 ? -24 : 0;
-                t[y * 16 + x] = col(48 + v / 2 + hole, 108 + v + hole, 40 + v / 2);
+                t[texIdx(y, x)] = col(48 + v / 2 + hole, 108 + v + hole, 40 + v / 2);
             }
         }
         return t;
@@ -254,11 +259,11 @@ public final class Blocks {
 
     private static int[] sand(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 7);
                 int dot = r.nextInt(13) == 0 ? -12 : 0;
-                t[y * 16 + x] = col(220 + v + dot, 208 + v + dot, 158 + v + dot);
+                t[texIdx(y, x)] = col(220 + v + dot, 208 + v + dot, 158 + v + dot);
             }
         }
         return t;
@@ -266,14 +271,14 @@ public final class Blocks {
 
     private static int[] brick(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
             int row = y / 4;
             int shift = (row % 2) * 4;
-            for (int x = 0; x < 16; x++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 boolean mortar = y % 4 == 0 || (x + shift) % 8 == 0;
                 int base = 148 + new Random(row * 11L + (x + shift) / 8 + 1).nextInt(26);
                 int v = n(r, 5);
-                t[y * 16 + x] = mortar ? col(178 + v, 172 + v, 160 + v) : col(base + v, 68 + v / 2, 54 + v / 2);
+                t[texIdx(y, x)] = mortar ? col(178 + v, 172 + v, 160 + v) : col(base + v, 68 + v / 2, 54 + v / 2);
             }
         }
         return t;
@@ -281,11 +286,11 @@ public final class Blocks {
 
     private static int[] bedrock(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int base = 74 + n(r, 18);
                 if (r.nextInt(7) == 0) base -= 26;
-                t[y * 16 + x] = col(base, base, base);
+                t[texIdx(y, x)] = col(base, base, base);
             }
         }
         return t;
@@ -293,11 +298,11 @@ public final class Blocks {
 
     private static int[] water(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int wave = ((x + y * 3) % 7 == 0) ? 16 : 0;
                 int v = n(r, 4);
-                t[y * 16 + x] = col(42 + v + wave / 2, 96 + v + wave, 196 + v + wave);
+                t[texIdx(y, x)] = col(42 + v + wave / 2, 96 + v + wave, 196 + v + wave);
             }
         }
         return t;
@@ -306,15 +311,15 @@ public final class Blocks {
     private static int[] ore(Random r, int cr, int cg, int cb) {
         int[] t = stone(new Random(5));
         for (int i = 0; i < 10; i++) {
-            int bx = 1 + r.nextInt(14), by = 1 + r.nextInt(14);
+            int bx = 1 + r.nextInt(TEX_SIZE - 2), by = 1 + r.nextInt(TEX_SIZE - 2);
             int rad = 1 + r.nextInt(2);
             for (int dy = -rad; dy <= rad; dy++) {
                 for (int dx = -rad; dx <= rad; dx++) {
                     if (dx * dx + dy * dy > rad * rad + 1) continue;
                     int x = bx + dx, y = by + dy;
-                    if (x < 0 || x > 15 || y < 0 || y > 15) continue;
+                    if (x < 0 || x >= TEX_SIZE || y < 0 || y >= TEX_SIZE) continue;
                     int v = n(r, 16);
-                    t[y * 16 + x] = col(cr + v, cg + v, cb + v);
+                    t[texIdx(y, x)] = col(cr + v, cg + v, cb + v);
                 }
             }
         }
@@ -323,11 +328,11 @@ public final class Blocks {
 
     private static int[] glass(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                boolean frame = x == 0 || y == 0 || x == 15 || y == 15;
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                boolean frame = x == 0 || y == 0 || x == TEX_SIZE - 1 || y == TEX_SIZE - 1;
                 int v = n(r, 4);
-                t[y * 16 + x] = frame ? col(196 + v, 226 + v, 240 + v) : col(160 + v, 202 + v, 228 + v);
+                t[texIdx(y, x)] = frame ? col(196 + v, 226 + v, 240 + v) : col(160 + v, 202 + v, 228 + v);
             }
         }
         return t;
@@ -335,14 +340,14 @@ public final class Blocks {
 
     private static int[] cactus(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 8);
-                boolean rib = x % 4 == 0 || x % 4 == 3;
+                boolean rib = x % 8 == 0 || x % 8 == 7;
                 int base = rib ? 44 : 62;
                 int c = col(base + v / 2, 112 + v, base + v / 2);
                 if (!rib && r.nextInt(9) == 0) c = col(210, 220, 170);
-                t[y * 16 + x] = c;
+                t[texIdx(y, x)] = c;
             }
         }
         return t;
@@ -350,18 +355,18 @@ public final class Blocks {
 
     private static int[] torch(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                boolean stick = x >= 7 && x <= 8 && y >= 7;
-                boolean flame = x >= 5 && x <= 10 && y >= 2 && y <= 7;
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                boolean stick = x >= TEX_SIZE / 2 - 1 && x <= TEX_SIZE / 2 && y >= TEX_SIZE / 2 - 1;
+                boolean flame = x >= TEX_SIZE / 2 - 3 && x <= TEX_SIZE / 2 + 2 && y >= 1 && y <= TEX_SIZE / 2 + 2;
                 int v = n(r, 6);
                 if (flame) {
-                    int heat = 255 - (y - 2) * 14;
-                    t[y * 16 + x] = col(255, 170 + heat / 5 + v, 40 + v);
+                    int heat = 255 - (y - 1) * 14;
+                    t[texIdx(y, x)] = col(255, 170 + heat / 5 + v, 40 + v);
                 } else if (stick) {
-                    t[y * 16 + x] = col(126 + v, 88 + v, 44 + v);
+                    t[texIdx(y, x)] = col(126 + v, 88 + v, 44 + v);
                 } else {
-                    t[y * 16 + x] = 0x00000000;
+                    t[texIdx(y, x)] = 0x00000000;
                 }
             }
         }
@@ -370,11 +375,11 @@ public final class Blocks {
 
     private static int[] gravel(Random r) {
         int[] t = blank();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                int cell = (x / 4) * 7 + (y / 4) * 13;
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                int cell = (x / 8) * 7 + (y / 8) * 13;
                 int base = 112 + new Random(cell * 17L + 3).nextInt(38) + n(r, 6);
-                t[y * 16 + x] = col(base, base - 2, base - 6);
+                t[texIdx(y, x)] = col(base, base - 2, base - 6);
             }
         }
         return t;
