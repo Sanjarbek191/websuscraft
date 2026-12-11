@@ -1,0 +1,21 @@
+# build chiqindilari
+node_modules/
+dist/
+build/
+release/
+data/
+java/build/
+java/resources/sounds/
+
+# maxfiy fayllar
+.env*
+.wrangler
+.dev.vars
+.freebuff/
+.cloud-attachments/
+
+# tizim
+*.log
+*.class
+.DS_Store
+Thumbs.db
