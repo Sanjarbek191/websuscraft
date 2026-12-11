@@ -12,6 +12,8 @@ data
 *.exe
 *.zip
 *.apk
+android/build/
+android/app/build/
 *.bak
 *.bak.broken
 *.stub.bak
