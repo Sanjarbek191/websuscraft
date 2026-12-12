@@ -150,8 +150,24 @@ O'lchangan FPS (Render distance = 8):
 - [x] 4 tilli menyu
 - [x] Tezlik optimizatsiyasi
 - [ ] Mod va shader tizimi (2.3.0)
-- [ ] Android versiyasi (APK)
+- [x] Android versiyasi (APK) — qurilib, emulorda sinov o'tkazildi
 - [ ] PC ↔ Android crossplay
+
+---
+## 🆕 WebsusCraft 2.0 — holat
+
+Bu loyihada **1-bosqich** (tahlil va reja) tugadi. Qolgan 9 bosqichda quyidagilar amalga oshiriladi:
+
+- Dunyo generatsiyasi va bog'lanish optimizatsiyasi-Chunk meshing (greedy meshing) va FPS yaxshilash
+- Biome expansion va hava holdurlari (yaob, thunder)
+- Kun/tun tsikli va oy bilan o'zgarishlar
+- Survival: o'simlik, sog'lig'ini, tajriba
+- Inventar + crafting grid (9-slot hotbar + 2x2 grid)
+- Toolar va armoralar with durability
+- Moblar va AI pathfinding
+- Save/load dunyo + LAN multiplayer
+
+Har bosqich oxirida APK qayta qurib, GitHub Release'ga chiqariladi.
 
 ---
 
