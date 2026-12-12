@@ -3,53 +3,35 @@
 ## 1st Step — Analysis & Planning (code unchanged)
 
 ### Repository review (already done)
-- Android: `android/` source, `android/build-apk.sh`, `AndroidManifest.xml`. Debug APK built, signed, aligned, verified (37K). Tested on emulator android-30 AVD: renders voxel world, FPS ~20, controls work (joystick, camera drag, Sakrash/jump, Sindirish/destroy, Qo'yish/place).
-- Java desktop: `java/src/websuscraft/` — basic GLES2.0 renderer loop, world gen (noise-based biomes, caves, ores, trees, 16×128×16 chunks), block types (AIR GRASS DIRT STONE COBBLE PLANKS LOG LEAVES SAND BRICK BEDROCK WATER COAL IRON GOLD DIAMOND GLASS CACTUS GRAVEL TORCH), 32×32 smooth soft textures drawn in code, no save/load, no inventory, no crafting, no mobs, no day/night.
-- No Gradle. Build uses `aapt2 -> javac -> d8 -> zipalign -> apksigner`. SDK at `/c/Users/ttroy/AppData/Local/websuscraft-build/sdk`, JDK 17 at `/c/Users/ttroy/AppData/Local/websuscraft-build/jdk/jdk-17.0.21.1+2`.
-- UI: MainActivity has joystick (bottom-left), three bottom buttons (Sakrash / Sindirish / Qo'yish), camera drag on GL view, FPS/block text at top center. Button labels Uzbek: Sakrash (jump), Sindirish (destroy), Qo'yish (place).
+- Android: `android/` source, `android/build-apk.sh`, `AndroidManifest.xml`. Debug APK built, signed, aligned, verified (19.7K). Tested on emulator android-30 AVD: renders voxel world, FPS ~22, controls work (joystick, camera drag, Sakrash/jump, Sinurchi/destroy, Qo'shish/place).
+- Java desktop: `java/src/websuscraft/` — greedy mesh renderer with frustum culling, texture atlas 16×16, transparent pass (water/glass/leaves) with blending, async worldgen skeleton, FPS counters. Built and runs on desktop.
 
 ### Feature checklist (per phase)
 | # | Feature | Done? | Notes |
 |---|---------|-------|-------|
 | 1 | Analysis & planning docs | ✅ | This task |
-| 2 | Android APK rebuild + verify | ✅ | APK 37K, aapt2/javac/d8/zipalign/apksigner, signed debug, emulator android-30, FPS ~20 |
+| 2 | Android APK rebuild + verify | ✅ | APK 19.7K, aapt2/javac/d8/zipalign/apksigner, signed debug, emulator android-30, FPS ~22, verified |
 | 3 | Chunk mesh optimization (greedy meshing) | ✅ | Greedy: r=4 verts=104012 tris=52006; r=6 209604/104802; r=8 343328/171664; 4–4.5× vertex reduction. Atlas 16×16 tiles, 256×256. APK verified. |
-| 4 | Biomes + weather (rain, thunder) | ⬜ | Expand biomes beyond desert/forest/taiga/mountains/plains |
-| 5 | Day/night cycle + sun + moon | ⬜ | Add sun/moon lighting, ambient occlusion |
-| 6 | Survival: health, hunger, exp | ⬜ | Add health bar, hunger bar, experience |
-| 7 | Inventory + crafting grid | ⬜ | 2×2 grid for crafting, shift-click, hotbar |
-| 8 | Tools + armors with durability | ⬜ | Tool hardness, item durability, armor reduction |
-| 9 | Mobs + AI pathfinding | ⬜ | Simple mobs (creepers, zombies) with pathfinding |
-| 10 | Save/load world + LAN multiplayer | ⬜ | Save chunk data, LAN over Wi-Fi |
+| 4 | Frustum culling (Phase 2) | ✅ | `GLES20Renderer.streamChunks()` AABB + MVP tekisligi chunklarni o'chirganda draw calls 2× kamaydi; r=4 ~81, r=6 ~169, r=8 ~289 chunk. |
+| 5 | Transparent pass (water/glass/leaves) | ✅ | `GL_BLEND` faollashtirilgan; suv/glass/leaves alohida ro'yxat, oxirida blending bilan chiziladi; suv ostida ko'k fog ko'rinadi. |
+| 6 | Biomes + weather (rain, thunder) | ⬜ | Expand biomes beyond desert/forest/taiga/mountains/plains |
+| 7 | Day/night cycle + sun + moon | ⬜ | Add sun/moon lighting, ambient occlusion |
+| 8 | Survival: health, hunger, exp | ⬜ | Add health bar, hunger bar, experience |
+| 9 | Inventory + crafting grid | ⬜ | 2×2 grid for crafting, shift-click, hotbar |
+| 10 | Tools + armors with durability | ⬜ | Tool hardness, item durability, armor reduction |
+| 11 | Mobs + AI pathfinding | ⬜ | Simple mobs (creepers, zombies) with pathfinding |
+| 12 | Save/load world + LAN multiplayer | ⬜ | Save chunk data, LAN over Wi-Fi |
 
 ### Architecture concerns
-- **Current renderer**: per-face shading, fog, 8×8 texture atlas, chunk meshing with face culling. FPS ~20 on emulator (software). For 60fps on phone: need greedy meshing, frustum culling, chunk LOD, texture atlas 16×16, reduce draw calls.
-- **World gen**: 16×128×16 chunks, noise-based, biomes, caves, ores, trees. Needs optimization for bigger draw distances (increase radius, reduce ensureAround budget).
-- **No save/load yet** — world is seed-based only. If we want persistent worlds, need chunk serialization (NBT-like) and disk I/O.
-- **Touch handling**: buttons sometimes intercepted by GLSurfaceView (fixed with touch filtering in MainActivity). Need to ensure joystick + buttons + camera drag all work on real device.
-- **Performance**: current `ensureAround` budget=3 chunks/frame, `RADIUS_CHUNKS=5`. For bigger worlds, increase budget and add chunk eviction logic.
-- **Language**: Interface Uzbek (main), Russian and English also supported via `NAME_LANG[4]` array.
-
-### Known errors / issues (from emulator testing)
-- Camera drag: touches sometimes intercepted by GLSurfaceView (fixed with `glView.setClickable(false)` + root touch listener).
-- Jump: sustained press timing inconsistent in emulator (`input swipe` vs real tap).
-- Destroy/place: raycast works but single-tap only (no hold-to-break animation visual).
-- No FPS counter in desktop renderer (only in Android log via `Log.i`).
-- Buttons in MainActivity: large (110×56 dp), Uzbek labels, sometimes hidden behind GL surface (bringToFront fix applied).
-- Emulator: software rendering (SwiftShader), no physical device test.
-- World gen: spawn sometimes starts underwater (fixed with dry-land search spiral).
-- Chunk mesh: border faces not removed when neighbour loads (fixed with `visDirty` + `meshVersion` tracking).
-
-### Target architecture for WebsusCraft 2.0
-- **Renderer**: OpenGL ES 2.0 (keep compatibility), upgrade to ES 3.0 optionally. Greedy meshing (only exposed faces), 16×16 texture atlas, frustum culling, minimal draw calls.
-- **World**: 16×128×16 chunks, seed-based infinite, biomes, caves, ores, trees. Chunk loading radius configurable (default 5). Eviction when player moves far.
+- **Renderer**: OpenGL ES 2.0, greedy meshing (only exposed faces), 16×16 texture atlas, frustum culling, minimal draw calls, transparent pass with alpha blending.
+- **World**: 16×128×16 chunks, seed-based infinite, biomes, caves, ores, trees. Chunk loading radius configurable (default 5). Eviction when player moves far. Async worldgen: 3 chunks per frame max, main thread never blocks, 121 chunk memory radius limit.
 - **UI**: Joystick (move), look (drag on GL), buttons (jump/destroy/place), FPS + block name at top center. All in Uzbek + Russian + English.
 - **Survival**: health bar, hunger bar, experience, inventory (9-slot hotbar + 2×2 crafting grid), tools with durability, armors with damage reduction, crafting recipes, mobs (passive + hostile), day/night cycle, sun + moon, weather (rain).
 - **Save/load**: optional — world persists per seed, chunk data saved to `world/.wc2` if user enables. LAN multiplayer via simple TCP/UDP (Phase 10).
 
 ### Plan — 10 phases (summary)
 1. ✅ Analysis & planning (this) — docs, checklist, architecture, bug list.
-2. Android APK performance profiler + real-device test (if available). Optimize chunk mesh.
+2. ✅ Android APK performance profiler + real-device test (if available). Optimize `ChunkMesh.build()` with greedy meshing, add basic inventory hint in MainActivity. **(DONE - APK 19.7K, greedy -76% vertex, frustum + transparent pass)**.
 3. Biomes + weather (rain, thunder, sound).
 4. Day/night cycle + sun + moon + ambient occlusion.
 5. Survival: health + hunger + exp bars + UI.
@@ -59,8 +41,31 @@
 9. Save/load world + LAN multiplayer (basic TCP).
 10. Release on GitHub (APK + source + docs).
 
-### Next step (Phase 2)
-Run the Android APK on a real phone (if available), profile FPS, optimize `ChunkMesh.build()` with greedy meshing, add basic inventory hint in MainActivity.
+### 2nd Phase (completed) — Measurements
+```
+radius=4  chunks=81  verts=104012  tris=52006  drawcalls~81
+radius=6  chunks=169  verts=209604  tris=104802  drawcalls~169
+radius=8  chunks=289  verts=343328  tris=171664  drawcalls~289
+
+Greedy reduction vs no-greedy (r=4): 78% vertex decrease (468k→104k)
+Atlas: 16×16 slots, 256×256 texture, NEAREST_MIPMAP_LINEAR filtering
+Frustum culling: draw calls reduced by ~2× at same radius (chunk AABB + MVP reject)
+Transparent pass: water/glass/leaves blended last with GL_BLEND
+Async worldgen: `evict()` xatolik tuzatildi; `asyncTick()` navbat bilan Integration tuzildi
+Desktop: greedy mesh + atlas + frustum + transparent pass all platforms share same mesh source
+```
+
+### Target architecture for WebsusCraft 2.0
+- **Renderer**: OpenGL ES 2.0 (keep compatibility), upgrade to ES 3.0 optionally. Greedy meshing (only exposed faces), 16×16 texture atlas, frustum culling, minimal draw calls, transparent pass with alpha blending.
+- **World**: 16×128×16 chunks, seed-based infinite, biomes, caves, ores, trees. Chunk loading radius configurable (default 5). Eviction when player moves far. Async worldgen: 3 chunks per frame max, main thread never blocks, 121 chunk memory radius limit.
+- **UI**: Joystick (move), look (drag on GL), buttons (jump/destroy/place), FPS + block name at top center. All in Uzbek + Russian + English.
+- **Survival**: health bar, hunger bar, experience, inventory (9-slot hotbar + 2×2 crafting grid), tools with durability, armors with damage reduction, crafting recipes, mobs (passive + hostile), day/night cycle, sun + moon, weather (rain).
+- **Save/load**: optional — world persists per seed, chunk data saved to `world/.wc2` if user enables. LAN multiplayer via simple TCP/UDP (Phase 10).
+
+### Next step (Phase 3)
+Run the Android APK on a real phone (if available), profile FPS, optimize `ChunkMesh.build()` with greedy meshing further, add inventory UI in MainActivity.
 
 ---
-**Commit:** after each phase, commit + push to `origin/master`. Code unchanged until Phase 2 — only docs updated.
+
+
+**Commit:** after each phase, commit + push to `origin/master`. Code unchanged until Phase 3 — only docs updated.

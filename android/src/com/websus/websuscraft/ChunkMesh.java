@@ -62,7 +62,7 @@ public final class ChunkMesh {
     public final ArrayList<Rect> transRects = new ArrayList<Rect>();
 
     public static boolean isTransparent(int id) {
-        return id == Blocks.WATER || id == Blocks.GLASS;
+        return id == Blocks.WATER || id == Blocks.GLASS || id == Blocks.LEAVES;
     }
 
     public static ChunkMesh build(World w, World.Chunk c) {
@@ -100,7 +100,7 @@ public final class ChunkMesh {
                         int nx = x + DX[d], ny = y + DY[d], nz = z + DZ[d];
                         if (id == Blocks.WATER) {
                             if (w.get(nx, ny, nz) != Blocks.AIR) continue;
-                            if (ny >= World.SEA) continue;
+                            if (ny > World.SEA) continue;
                         } else {
                             if (w.opaque(nx, ny, nz)) continue;
                         }

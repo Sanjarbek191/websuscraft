@@ -66,11 +66,20 @@ public final class Blocks {
     }
 
     public static boolean opaque(int id) {
-        return id != AIR && id != WATER && id != TORCH;
+        return id != AIR && id != WATER && id != TORCH && id != GLASS && id != LEAVES;
+    }
+
+    /** Blocks drawn in the transparent pass, after the opaque world. */
+    public static boolean transparent(int id) {
+        return id == WATER || id == GLASS || id == LEAVES;
     }
 
     public static int col(int r, int g, int b) {
         return 0xFF000000 | (clamp(r) << 16) | (clamp(g) << 8) | clamp(b);
+    }
+
+    public static int colA(int r, int g, int b, int a) {
+        return (clamp(a) << 24) | (clamp(r) << 16) | (clamp(g) << 8) | clamp(b);
     }
 
     private static int clamp(int v) {
@@ -267,7 +276,7 @@ public final class Blocks {
             for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 14);
                 int hole = r.nextInt(10) < 2 ? -24 : 0;
-                t[texIdx(y, x)] = col(48 + v / 2 + hole, 108 + v + hole, 40 + v / 2);
+                t[texIdx(y, x)] = hole < 0 ? 0 : colA(48 + v / 2, 108 + v, 40 + v / 2, 235);
             }
         }
         return t;
@@ -318,7 +327,7 @@ public final class Blocks {
             for (int x = 0; x < TEX_SIZE; x++) {
                 int wave = ((x + y * 3) % 7 == 0) ? 16 : 0;
                 int v = n(r, 4);
-                t[texIdx(y, x)] = col(42 + v + wave / 2, 96 + v + wave, 196 + v + wave);
+                t[texIdx(y, x)] = colA(42 + v + wave / 2, 96 + v + wave, 196 + v + wave, 165);
             }
         }
         return t;
@@ -348,7 +357,7 @@ public final class Blocks {
             for (int x = 0; x < TEX_SIZE; x++) {
                 boolean frame = x == 0 || y == 0 || x == TEX_SIZE - 1 || y == TEX_SIZE - 1;
                 int v = n(r, 4);
-                t[texIdx(y, x)] = frame ? col(196 + v, 226 + v, 240 + v) : col(160 + v, 202 + v, 228 + v);
+                t[texIdx(y, x)] = frame ? colA(196 + v, 226 + v, 240 + v, 230) : colA(160 + v, 202 + v, 228 + v, 60);
             }
         }
         return t;

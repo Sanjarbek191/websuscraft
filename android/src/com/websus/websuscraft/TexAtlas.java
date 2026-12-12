@@ -24,6 +24,8 @@ public final class TexAtlas {
     }
 
     public TexAtlas() {
+        java.util.Arrays.fill(used, false);
+        java.util.Arrays.fill(slotOf, -1);
         for (int i = 0; i < px.length; i++) px[i] = 0xFFFF00FF; // magenta = missing
         pack(Blocks.SIDE[Blocks.STONE]);
         for (int id = 1; id < Blocks.COUNT; id++) {

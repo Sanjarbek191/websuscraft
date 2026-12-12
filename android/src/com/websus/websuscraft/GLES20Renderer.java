@@ -10,45 +10,66 @@ import javax.microedition.khronos.opengles.GL10;
 
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
-/** GLES 2.0 voxel renderer: textured chunk meshes, fog, face shading. */
+/** GLES 2.0 voxel renderer: one greedy mesh source, frustum culling,
+ *  opaque pass first, then transparent pass (water, glass, leaves)
+ *  back-to-front with blending. Chunk generation runs on a worker thread. */
 public class GLES20Renderer implements GLSurfaceView.Renderer {
     private static final String TAG = "WebsusCraft";
     private static final long SEED = 1337L;
-    private static final int RADIUS_CHUNKS = 5;      // 4..6 as requested
+    private static final int RADIUS_CHUNKS = 5;
     private static final float FOG_NEAR = 42f;
-    private static final float FOG_FAR = 86f;        // ~5.4 chunks in blocks
+    private static final float FOG_FAR = 86f;
     private static final float[] SKY = {0.55f, 0.75f, 1.0f, 1f};
+    private static final float[] WATER_FOG = {0.07f, 0.2f, 0.36f, 1f};
 
     public World world;
     public Player player;
     public TexAtlas atlas;
     private int atlasTex;
     private int prog;
-    private int aPos, aUv, aShade, uMvp, uModelView, uFogColor, uFogNear, uFogFar;
+    private int aPos, aUv, aShade, aSlot;
+    private int uMvp, uModelView, uFogColor, uFogNear, uFogFar, uCols, uRows;
 
     private final float[] mvp = new float[16];
     private final float[] proj = new float[16];
     private final float[] view = new float[16];
     private final float[] modelView = new float[16];
+    private final float[] planes = new float[24];
+    private final StringBuilder logLine = new StringBuilder();
+
+    public volatile int lastDrawCalls;
+    public volatile int lastTransparentDrawCalls;
+    public volatile int lastVisibleChunks;
 
     private static class GpuMesh {
-        FloatBuffer pos, uv, shade;
+        FloatBuffer pos, uv, shade, slot;
         ShortBuffer idx;
         int indexCount;
+        int minY, maxY;
     }
-    private final Map<Long, GpuMesh> gpu = new HashMap<>();
-    private final Map<Long, ChunkMesh> cpu = new HashMap<>(); // java-side cache, rebuilt when visDirty
+    private static class Entry {
+        GpuMesh opaque;
+        GpuMesh trans;
+        int version;
+        int cx, cz;
+        float sortDist;
+    }
+    private final Map<Long, Entry> meshes = new HashMap<>();
+    private final Map<Long, Integer> meshVersion = new HashMap<>();
+    private final ArrayList<Entry> visible = new ArrayList<>();
 
     private long lastFrameNs = 0;
     private float fpsEmaVal = 0f;
     private int frameN = 0;
+    private boolean evictDue;
 
-    // movement input, set from MainActivity touch handlers (GL thread reads)
-    public volatile float joyX = 0f, joyY = 0f; // -1..1, joyY: forward is -1 (up on screen)
+    public volatile float joyX = 0f, joyY = 0f;
     public volatile boolean jumpHeld = false;
     public volatile boolean destroyHeld = false;
     public volatile boolean placeHeld = false;
@@ -63,8 +84,6 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
         world = new World(SEED);
         player = new Player();
-        // Spawn on dry land: spiral outward from the origin for a column
-        // whose top is above sea level, so the player never starts underwater.
         double sx = 8.5, sz = 8.5;
         int top = world.topSolid((int) sx, (int) sz);
         search:
@@ -95,16 +114,20 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         aPos = GLES20.glGetAttribLocation(prog, "aPos");
         aUv = GLES20.glGetAttribLocation(prog, "aUv");
         aShade = GLES20.glGetAttribLocation(prog, "aShade");
+        aSlot = GLES20.glGetAttribLocation(prog, "aSlot");
         uMvp = GLES20.glGetUniformLocation(prog, "uMvp");
         uModelView = GLES20.glGetUniformLocation(prog, "uModelView");
         uFogColor = GLES20.glGetUniformLocation(prog, "uFogColor");
         uFogNear = GLES20.glGetUniformLocation(prog, "uFogNear");
         uFogFar = GLES20.glGetUniformLocation(prog, "uFogFar");
+        uCols = GLES20.glGetUniformLocation(prog, "uCols");
+        uRows = GLES20.glGetUniformLocation(prog, "uRows");
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glEnable(GLES20.GL_CULL_FACE);
         GLES20.glCullFace(GLES20.GL_BACK);
         GLES20.glClearColor(SKY[0], SKY[1], SKY[2], 1f);
+        world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
         Log.i(TAG, "GL created, spawn y=" + player.y + " top=" + top);
     }
 
@@ -126,15 +149,22 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         fpsEmaVal = fpsEmaVal == 0 ? inst : fpsEmaVal * 0.92f + inst * 0.08f;
         fpsEma = fpsEmaVal;
         if (++frameN % 120 == 0) {
-            Log.i(TAG, "fps~" + (int) fpsEma + " ms=" + (int) (dt * 1000)
-                    + " chunks=" + gpu.size() + " px=" + (int) player.x + ","
-                    + (int) player.y + "," + (int) player.z + " broken=" + brokenCount + " placed=" + placedCount + " sel=" + selectedBlock);
+            logLine.setLength(0);
+            logLine.append("fps=").append((int) fpsEma)
+                    .append(" draw=").append(lastDrawCalls)
+                    .append(" trans=").append(lastTransparentDrawCalls)
+                    .append(" visChunks=").append(lastVisibleChunks)
+                    .append(" meshes=").append(meshes.size())
+                    .append(" loaded=").append(world.loadedCount())
+                    .append(" pending=").append(world.asyncPendingCount())
+                    .append(" px=").append((int) player.x).append(',').append((int) player.y).append(',').append((int) player.z)
+                    .append(" broken=").append(brokenCount).append(" placed=").append(placedCount);
+            Log.i(TAG, logLine.toString());
         }
 
         updatePlayer(dt);
         streamChunks();
 
-        // view matrix from yaw/pitch (same basis as desktop Renderer)
         double cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
         double cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
         double fx = cp * cy, fy = sp, fz = cp * sy;
@@ -146,18 +176,16 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 0f, 1f, 0f);
         System.arraycopy(look, 0, view, 0, 16);
         Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
-        // modelView (identity model) gives view-space depth for fog
         System.arraycopy(view, 0, modelView, 0, 16);
+        extractPlanes();
 
-        // handle destroy/place per frame when held
         if (destroyHeld) {
             int id = player.selectedBlock;
             if (id >= 0) {
-                int bx = hitX, by = hitY, bz = hitZ;
-                world.set(bx, by, bz, Blocks.AIR);
+                world.set(hitX, hitY, hitZ, Blocks.AIR);
                 brokenCount++;
             }
-            destroyHeld = false; // single press per tap
+            destroyHeld = false;
         }
         if (placeHeld) {
             int bx = lastHitEmptyX, by = lastHitEmptyY, bz = lastHitEmptyZ;
@@ -165,16 +193,44 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 world.set(bx, by, bz, Blocks.GRASS);
                 placedCount++;
             }
-            placeHeld = false; // single press per tap
+            placeHeld = false;
         }
+
+        boolean underwater = world.get((int) Math.floor(ex), (int) Math.floor(ey), (int) Math.floor(ez)) == Blocks.WATER;
+        if (underwater) {
+            GLES20.glClearColor(WATER_FOG[0], WATER_FOG[1], WATER_FOG[2], 1f);
+        } else {
+            GLES20.glClearColor(SKY[0], SKY[1], SKY[2], 1f);
+        }
+
+        visible.clear();
+        int draws = 0;
+        for (Entry e : meshes.values()) {
+            if (chunkInFrustum(e.cx, e.cz, e.opaque != null ? e.opaque.minY : 0,
+                    e.opaque != null ? e.opaque.maxY : World.H)) {
+                double dx = e.cx * World.CHUNK + 8 - ex;
+                double dz = e.cz * World.CHUNK + 8 - ez;
+                e.sortDist = (float) (dx * dx + dz * dz);
+                visible.add(e);
+            }
+        }
+        lastVisibleChunks = visible.size();
 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         GLES20.glUseProgram(prog);
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
         GLES20.glUniformMatrix4fv(uModelView, 1, false, modelView, 0);
-        GLES20.glUniform4f(uFogColor, SKY[0] * 0.92f, SKY[1] * 0.95f, SKY[2], 1f);
-        GLES20.glUniform1f(uFogNear, FOG_NEAR);
-        GLES20.glUniform1f(uFogFar, FOG_FAR);
+        if (underwater) {
+            GLES20.glUniform4f(uFogColor, WATER_FOG[0], WATER_FOG[1], WATER_FOG[2], 1f);
+            GLES20.glUniform1f(uFogNear, 0f);
+            GLES20.glUniform1f(uFogFar, 28f);
+        } else {
+            GLES20.glUniform4f(uFogColor, SKY[0] * 0.92f, SKY[1] * 0.95f, SKY[2], 1f);
+            GLES20.glUniform1f(uFogNear, FOG_NEAR);
+            GLES20.glUniform1f(uFogFar, FOG_FAR);
+        }
+        GLES20.glUniform1f(uCols, TexAtlas.COLS);
+        GLES20.glUniform1f(uRows, TexAtlas.ROWS);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTex);
         GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0);
@@ -182,22 +238,82 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glEnableVertexAttribArray(aUv);
         GLES20.glEnableVertexAttribArray(aShade);
-        for (GpuMesh m : gpu.values()) {
-            if (m.indexCount == 0) continue;
-            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 0, m.pos);
-            GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, m.uv);
-            GLES20.glVertexAttribPointer(aShade, 1, GLES20.GL_FLOAT, false, 0, m.shade);
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.indexCount,
-                    GLES20.GL_UNSIGNED_SHORT, m.idx);
+        GLES20.glEnableVertexAttribArray(aSlot);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        int transparentDraws = 0;
+        for (Entry e : visible) {
+            if (e.opaque != null && e.opaque.indexCount > 0) {
+                drawMesh(e.opaque);
+                draws++;
+            }
         }
+        // Transparent: farthest chunks first.
+        visible.sort((a, b) -> Float.compare(b.sortDist, a.sortDist));
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glDepthMask(false);
+        for (Entry e : visible) {
+            if (e.trans != null && e.trans.indexCount > 0) {
+                drawMesh(e.trans);
+                transparentDraws++;
+            }
+        }
+        GLES20.glDepthMask(true);
+        GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glDisableVertexAttribArray(aPos);
         GLES20.glDisableVertexAttribArray(aUv);
         GLES20.glDisableVertexAttribArray(aShade);
+        GLES20.glDisableVertexAttribArray(aSlot);
+        lastDrawCalls = draws;
+        lastTransparentDrawCalls = transparentDraws;
+    }
+
+    private void drawMesh(GpuMesh m) {
+        GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 0, m.pos);
+        GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, m.uv);
+        GLES20.glVertexAttribPointer(aShade, 1, GLES20.GL_FLOAT, false, 0, m.shade);
+        GLES20.glVertexAttribPointer(aSlot, 1, GLES20.GL_FLOAT, false, 0, m.slot);
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.indexCount,
+                GLES20.GL_UNSIGNED_SHORT, m.idx);
+    }
+
+    private void extractPlanes() {
+        for (int b = 0; b < 4; b++) {
+            int r0 = b;
+            int r1 = 3 - b;
+            for (int i = 0; i < 4; i++) {
+                planes[b * 4 + i] = mvp[i * 4 + 3] + (b < 2 ? mvp[i * 4 + r0] : -mvp[i * 4 + r1]);
+            }
+        }
+        for (int p = 0; p < 6; p++) {
+            float a = planes[p * 4], bb = planes[p * 4 + 1], c = planes[p * 4 + 2], d = planes[p * 4 + 3];
+            float len = (float) Math.sqrt(a * a + bb * bb + c * c);
+            if (len > 0) {
+                planes[p * 4] = a / len;
+                planes[p * 4 + 1] = bb / len;
+                planes[p * 4 + 2] = c / len;
+                planes[p * 4 + 3] = d / len;
+            }
+        }
+    }
+
+    private boolean chunkInFrustum(int cx, int cz, int minY, int maxY) {
+        float minX = cx * (float) World.CHUNK, maxX = minX + World.CHUNK;
+        float minZ = cz * (float) World.CHUNK, maxZ = minZ + World.CHUNK;
+        float loY = Math.max(0, minY - 1), hiY = Math.min(World.H, maxY + 2);
+        for (int p = 0; p < 6; p++) {
+            float a = planes[p * 4], b = planes[p * 4 + 1], c = planes[p * 4 + 2], d = planes[p * 4 + 3];
+            float px = a >= 0 ? maxX : minX;
+            float py = b >= 0 ? hiY : loY;
+            float pz = c >= 0 ? maxZ : minZ;
+            if (a * px + b * py + c * pz + d < 0) return false;
+        }
+        return true;
     }
 
     private long joyLogNs;
     private void updatePlayer(float dt) {
-        double forward = -joyY;   // joystick up (joyY<0) => forward
+        double forward = -joyY;
         double strafe = joyX;
         if (Math.abs(joyX) > 0.02 || Math.abs(joyY) > 0.02) {
             long now = System.nanoTime();
@@ -206,13 +322,10 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 Log.i(TAG, "joy x=" + joyX + " y=" + joyY + " yaw=" + player.yaw);
             }
         }
-        double speed = 4.3;
-        player.step(world, dt, forward, strafe, jumpHeld, false, false, speed);
-        // raycast to find selected block in front of player
+        player.step(world, dt, forward, strafe, jumpHeld, false, false, 4.3);
         player.selectedBlock = raycastBlock();
     }
 
-    /** Raycast from player eye position forward to find first solid block. Returns block id or -1. */
     private int raycastBlock() {
         double ox = player.x;
         double oy = player.eyeY();
@@ -220,7 +333,6 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         double dirX = player.dirX();
         double dirZ = player.dirZ();
         double dirY = Math.sin(player.pitch);
-        // sample along the ray up to 5 blocks
         for (float t = 0.5f; t <= 5.0f; t += 0.25f) {
             int bx = (int) Math.floor(ox + dirX * t);
             int by = (int) Math.floor(oy + dirY * t);
@@ -228,10 +340,9 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             int id = world.get(bx, by, bz);
             if (id != Blocks.AIR && Blocks.solid(id)) {
                 hitX = bx; hitY = by; hitZ = bz;
-                int px = bx - (dirX > 0 ? 1 : dirX < 0 ? -1 : 0);
-                int pz = bz - (dirZ > 0 ? 1 : dirZ < 0 ? -1 : 0);
-                int py = by - (dirY > 0 ? 1 : dirY < 0 ? -1 : 0);
-                lastHitEmptyX = px; lastHitEmptyY = py; lastHitEmptyZ = pz;
+                lastHitEmptyX = bx - (dirX > 0 ? 1 : dirX < 0 ? -1 : 0);
+                lastHitEmptyZ = bz - (dirZ > 0 ? 1 : dirZ < 0 ? -1 : 0);
+                lastHitEmptyY = by - (dirY > 0 ? 1 : dirY < 0 ? -1 : 0);
                 return id;
             }
             lastHitEmptyX = bx; lastHitEmptyY = by; lastHitEmptyZ = bz;
@@ -240,57 +351,61 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     }
 
     private void streamChunks() {
-        double px = player.x, pz = player.z;
-        int made = world.ensureAround(px, pz, RADIUS_CHUNKS, 3);
-        world.buildVis(3);
-        world.evict(px, pz, RADIUS_CHUNKS);
+        world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
+        world.asyncTick(16);
+        world.buildVis(4);
+        if (++frameN % 120 == 0) evictDue = true;
+        if (evictDue) {
+            evictDue = false;
+            world.evict(player.x, player.z, RADIUS_CHUNKS);
+        }
 
-        int pcx = (int) Math.floor(px / World.CHUNK);
-        int pcz = (int) Math.floor(pz / World.CHUNK);
-        // build/rebuild meshes for loaded chunks near player, a few per frame
+        int pcx = (int) Math.floor(player.x / World.CHUNK);
+        int pcz = (int) Math.floor(player.z / World.CHUNK);
         int budget = 3;
         for (int dz = -RADIUS_CHUNKS; dz <= RADIUS_CHUNKS && budget > 0; dz++) {
             for (int dx = -RADIUS_CHUNKS; dx <= RADIUS_CHUNKS && budget > 0; dx++) {
                 long k = World.key(pcx + dx, pcz + dz);
                 World.Chunk c = world.loaded(pcx + dx, pcz + dz);
-                if (c == null) continue;
-                if (c.visDirty) continue; // wait until buildVis cleared it
-                GpuMesh g = gpu.get(k);
-                ChunkMesh cm = cpu.get(k);
-                int ver = meshVersion.getOrDefault(k, -1);
-                if (g == null || cm == null || ver != c.meshVersion) {
+                if (c == null || c.visDirty) continue;
+                Entry e = meshes.get(k);
+                Integer built = meshVersion.get(k);
+                if (e == null || built == null || built != c.meshVersion) {
                     ChunkMesh nm = ChunkMesh.build(world, c);
-                    cpu.put(k, nm);
-                    gpu.put(k, toGpu(nm));
+                    Entry ne = new Entry();
+                    ne.cx = c.cx;
+                    ne.cz = c.cz;
+                    ne.version = c.meshVersion;
+                    ne.opaque = nm.indexCount > 0 ? toGpu(nm) : null;
+                    ne.trans = nm.trans != null ? toGpu(nm.trans) : null;
+                    meshes.put(k, ne);
                     meshVersion.put(k, c.meshVersion);
                     budget--;
                 }
             }
         }
-        // drop far meshes
-        int limit = RADIUS_CHUNKS + 1;
-        Iterator<Map.Entry<Long, GpuMesh>> it = gpu.entrySet().iterator();
+        int limit = RADIUS_CHUNKS + 2;
+        Iterator<Map.Entry<Long, Entry>> it = meshes.entrySet().iterator();
         while (it.hasNext()) {
             long k = it.next().getKey();
             int cx = (int) (k >> 32), cz = (int) k;
             if (Math.abs(cx - pcx) > limit || Math.abs(cz - pcz) > limit) {
                 it.remove();
-                cpu.remove(k);
                 meshVersion.remove(k);
             }
         }
     }
-
-    private final Map<Long, Integer> meshVersion = new HashMap<>(); // key -> version built
-    private final Map<Long, Integer> meshBuiltFrame = new HashMap<>();
 
     private GpuMesh toGpu(ChunkMesh m) {
         GpuMesh g = new GpuMesh();
         g.pos = ChunkMesh.toBuffer(m.pos);
         g.uv = ChunkMesh.toBuffer(m.uv);
         g.shade = ChunkMesh.toBuffer(m.shade);
+        g.slot = ChunkMesh.toBuffer(m.slot);
         g.idx = ChunkMesh.toBuffer(m.idx);
         g.indexCount = m.indexCount;
+        g.minY = m.minY;
+        g.maxY = m.maxY;
         return g;
     }
 
@@ -298,16 +413,14 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         int[] tex = new int[1];
         GLES20.glGenTextures(1, tex, 0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[0]);
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR);
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST_MIPMAP_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
         java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(at.px.length * 4);
         buf.order(java.nio.ByteOrder.nativeOrder());
         buf.asIntBuffer().put(at.px);
         buf.position(0);
-        // GL texImage2D expects rows bottom-to-top; our atlas rows are top-to-bottom,
-        // so flip vertically here by uploading with row 0 at v=0 — handled in TexAtlas.uvs.
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, TexAtlas.W, TexAtlas.H, 0,
                 GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf);
         GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
@@ -319,15 +432,21 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 "attribute vec3 aPos;\n" +
                 "attribute vec2 aUv;\n" +
                 "attribute float aShade;\n" +
+                "attribute float aSlot;\n" +
                 "uniform mat4 uMvp;\n" +
                 "uniform mat4 uModelView;\n" +
+                "uniform float uCols;\n" +
+                "uniform float uRows;\n" +
                 "varying vec2 vUv;\n" +
                 "varying float vShade;\n" +
                 "varying float vDist;\n" +
                 "void main(){\n" +
                 "  vec4 mv = uModelView * vec4(aPos, 1.0);\n" +
                 "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
-                "  vUv = aUv;\n" +
+                "  float col = mod(aSlot, uCols);\n" +
+                "  float row = floor(aSlot / uCols);\n" +
+                "  vec2 tile = fract(aUv);\n" +
+                "  vUv = vec2((col + tile.x) / uCols, (row + tile.y) / uRows);\n" +
                 "  vShade = aShade;\n" +
                 "  vDist = -mv.z;\n" +
                 "}\n";

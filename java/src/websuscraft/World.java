@@ -6,6 +6,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.*;
+
 
 /**
  * An endless block world built from 16 x 128 x 16 chunks. A chunk is made the
@@ -18,9 +22,19 @@ public final class World {
     public final long seed;
 
     private final Map<Long, Chunk> chunks = new HashMap<>();
-    private final Map<Long, List<int[]>> pending = new HashMap<>();
+    private final Map<Long, List<int[]>> pending = new ConcurrentHashMap<>();
     private final List<Chunk> dirty = new ArrayList<>();
     private final List<Chunk> near = new ArrayList<>();
+    private final Object asyncLock = new Object();
+    private final ConcurrentLinkedDeque<Long> asyncQueue = new ConcurrentLinkedDeque<>();
+    private final Set<Long> asyncQueued = Collections.newSetFromMap(new ConcurrentHashMap<Long, Boolean>());
+    private final ConcurrentHashMap<Long, Chunk> asyncDone = new ConcurrentHashMap<>();
+    private Thread asyncThread;
+    private volatile boolean asyncStop;
+    private volatile double asyncPX, asyncPZ;
+    private volatile int asyncRadius;
+    private volatile int asyncPending;
+
 
     /** One 16 x 128 x 16 column of blocks. */
     public static final class Chunk {
@@ -30,6 +44,7 @@ public final class World {
         public int[] vis = new int[2048];
         public int visCount;
         public boolean visDirty = true;
+        public int meshVersion;
 
         Chunk(int cx, int cz) {
             this.cx = cx;
@@ -75,6 +90,12 @@ public final class World {
         computeTop(c);
         chunks.put(k, c);
         dirty.add(c);
+        // A new chunk can hide border faces of its neighbours: mark them dirty.
+        int[][] nb = {{cx - 1, cz}, {cx + 1, cz}, {cx, cz - 1}, {cx, cz + 1}};
+        for (int[] n : nb) {
+            Chunk o = chunks.get(key(n[0], n[1]));
+            if (o != null && !o.visDirty) { o.visDirty = true; dirty.add(o); }
+        }
         return c;
     }
 
@@ -170,6 +191,77 @@ public final class World {
         }
     }
 
+    // ------------------------------------------------------------ async gen
+    /** Queues missing chunks around the player. Never blocks the caller. */
+    public void asyncRequest(double px, double pz, int radius) {
+        asyncPX = px; asyncPZ = pz; asyncRadius = radius;
+    }
+    private void startAsyncThreadLocked() {
+        if (asyncThread != null && asyncThread.isAlive()) return;
+        asyncStop = false;
+        asyncThread = new Thread(this::asyncLoop, "WorldGen");
+        asyncThread.setDaemon(true);
+        asyncThread.start();
+    }
+    private void asyncLoop() {
+        while (!asyncStop) {
+            Long k;
+            synchronized (asyncLock) {
+                while (asyncQueue.isEmpty() && !asyncStop) {
+                    try { asyncLock.wait(100); } catch (InterruptedException e) { return; }
+                }
+                if (asyncStop) return;
+                k = asyncQueue.pollFirst();
+            }
+            int cx = (int) (k >> 32), cz = (int) (k & 0xffffffffL);
+            int pcx = (int) Math.floor(asyncPX / CHUNK), pcz = (int) Math.floor(asyncPZ / CHUNK);
+            if (Math.abs(cx - pcx) > asyncRadius + 2 || Math.abs(cz - pcz) > asyncRadius + 2) {
+                asyncQueued.remove(k); synchronized (asyncLock) { asyncPending--; } continue;
+            }
+            Chunk c = generate(cx, cz);
+            List<int[]> add;
+            synchronized (pending) { add = pending.remove(k); }
+            if (add != null) for (int[] e : add) { int lx = e[0] & 15, lz = e[2] & 15; if (e[1] >= 0 && e[1] < H) c.put(lx, e[1], lz, e[3]); }
+            computeTop(c);
+            asyncDone.put(k, c);
+        }
+    }
+    /** Installs finished chunks on the main thread and queues the next ring. */
+    public int asyncTick(int budget) {
+        synchronized (asyncLock) { startAsyncThreadLocked(); }
+        int installed = 0;
+        for (Map.Entry<Long, Chunk> e : asyncDone.entrySet()) {
+            if (installed >= budget) break;
+            if (asyncDone.remove(e.getKey(), e.getValue())) {
+                asyncQueued.remove(e.getKey());
+                install(e.getValue());
+                installed++;
+            }
+        }
+        queueAround(asyncPX, asyncPZ, asyncRadius);
+        return installed;
+    }
+    private void queueAround(double px, double pz, int radius) {
+        int pcx = (int) Math.floor(px / CHUNK), pcz = (int) Math.floor(pz / CHUNK);
+        for (int r = 0; r <= radius; r++) for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+            long k = key(pcx + dx, pcz + dz);
+            if (chunks.containsKey(k) || asyncDone.containsKey(k) || !asyncQueued.add(k)) continue;
+            asyncQueue.addLast(k); asyncPending++;
+        }
+        synchronized (asyncLock) { asyncLock.notifyAll(); }
+    }
+    private void install(Chunk c) {
+        long k = key(c.cx, c.cz);
+        if (chunks.containsKey(k)) return;
+        chunks.put(k, c); cached = c; dirty.add(c);
+        int[][] nb = {{c.cx - 1, c.cz}, {c.cx + 1, c.cz}, {c.cx, c.cz - 1}, {c.cx, c.cz + 1}};
+        for (int[] n : nb) { Chunk o = chunks.get(key(n[0], n[1])); if (o != null && !o.visDirty) { o.visDirty = true; dirty.add(o); } }
+    }
+    public int loadedCount() { return chunks.size(); }
+    public int asyncPendingCount() { return asyncPending; }
+    public void shutdownAsync() { asyncStop = true; synchronized (asyncLock) { asyncLock.notifyAll(); } }
+
     // ---------------------------------------------------------------- loading
 
     /** Loads chunks around the player, nearest first, a few per call. */
@@ -200,6 +292,8 @@ public final class World {
             if (Math.abs(c.cx - pcx) > limit || Math.abs(c.cz - pcz) > limit) {
                 it.remove();
                 dirty.remove(c);
+                asyncQueued.remove(k);
+                asyncDone.remove(k);
             }
         }
         Iterator<Long> pk = pending.keySet().iterator();
@@ -270,6 +364,7 @@ public final class World {
         }
         c.visCount = count;
         c.visDirty = false;
+        c.meshVersion++;
     }
 
     private static final int[][] DIRS = {
@@ -553,12 +648,14 @@ public final class World {
         if (cx == c.cx && cz == c.cz) {
             c.put(wx & 15, wy, wz & 15, id);
         } else if (blocksOverwrite(wx, wy, wz)) {
-            List<int[]> list = pending.get(key(cx, cz));
-            if (list == null) {
-                list = new ArrayList<>();
-                pending.put(key(cx, cz), list);
+            synchronized (pending) {
+                List<int[]> list = pending.get(key(cx, cz));
+                if (list == null) {
+                    list = new ArrayList<>();
+                    pending.put(key(cx, cz), list);
+                }
+                if (list.size() < 6000) list.add(new int[]{wx, wy, wz, id});
             }
-            if (list.size() < 6000) list.add(new int[]{wx, wy, wz, id});
         }
     }
 
