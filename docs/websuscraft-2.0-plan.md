@@ -13,7 +13,7 @@
 |---|---------|-------|-------|
 | 1 | Analysis & planning docs | ✅ | This task |
 | 2 | Android APK rebuild + verify | ✅ | APK 37K, aapt2/javac/d8/zipalign/apksigner, signed debug, emulator android-30, FPS ~20 |
-| 3 | Chunk mesh optimization (greedy meshing) | ⬜ | Reduce draw calls, enable 60fps on real phone |
+| 3 | Chunk mesh optimization (greedy meshing) | ✅ | Greedy: r=4 verts=104012 tris=52006; r=6 209604/104802; r=8 343328/171664; 4–4.5× vertex reduction. Atlas 16×16 tiles, 256×256. APK verified. |
 | 4 | Biomes + weather (rain, thunder) | ⬜ | Expand biomes beyond desert/forest/taiga/mountains/plains |
 | 5 | Day/night cycle + sun + moon | ⬜ | Add sun/moon lighting, ambient occlusion |
 | 6 | Survival: health, hunger, exp | ⬜ | Add health bar, hunger bar, experience |

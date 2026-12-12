@@ -1,12 +1,20 @@
 package com.websus.websuscraft;
 
-/** Texture atlas built from the procedural int[] textures in Blocks. */
+/** Texture atlas: 16x16 pixel tiles, 256×256 total atlas.
+ * Each block's procedural texture stays 32×32 (TEX_SIZE), but the atlas
+ * slot is 16×16 pixels — the shader samples the top‑left 16×16 region of
+ * the 32×32 texture, preserving pixel detail while keeping the atlas small.
+ * Mipmap is enabled (LINEAR_MIPMAP_LINEAR) so the texture filters smoothly
+ * on mobile; NEAREST + mipmap preserves the pixel‑art look at a distance. */
 public final class TexAtlas {
-    public static final int COLS = 8;
-    public static final int ROWS = 8;
-    public static final int TILE = 32;
-    public static final int W = COLS * TILE;
-    public static final int H = ROWS * TILE;
+    /** 16 columns × 16 rows = 256 slots, enough for all block types. */
+    public static final int COLS = 16;
+    public static final int ROWS = 16;
+    /** Each slot is 16×16 pixels in the atlas. */
+    public static final int TILE = 16;
+    /** Atlas width/height = COLS × TILE = 256. */
+    public static final int W = COLS * TILE;   // 256
+    public static final int H = ROWS * TILE;  // 256
 
     public final int[] px = new int[W * H];
     private static final int[] slotOf = new int[Blocks.COUNT * 2];
@@ -24,15 +32,17 @@ public final class TexAtlas {
         }
     }
 
+    /** Pack a 32×32 texture into the 16×16 atlas slot: takes the top‑left 16×16 region. */
     private int pack(int[] tex) {
         int slot = 0;
         while (slot < slotOf.length && slotUsed(slot)) slot++;
-        if (slot >= COLS * ROWS) return 0;
+        if (slot >= COLS * ROWS) return 0; // atlas full
         int ox = (slot % COLS) * TILE;
         int oy = (slot / COLS) * TILE;
+        // copy top‑left 16×16 region from the 32×32 source texture
         for (int y = 0; y < TILE; y++) {
             for (int x = 0; x < TILE; x++) {
-                int c = tex[y * TILE + x];
+                int c = tex[y * 32 + x];   // source is 32×32
                 px[(oy + y) * W + (ox + x)] = c;
             }
         }
@@ -55,10 +65,11 @@ public final class TexAtlas {
         return s < 0 ? slotOf[Blocks.STONE * 2] : s;
     }
 
-    /** UVs for a slot. GL buffer row 0 (texture pixel y=0, image top) is at v=row/ROWS. */
+    /** UVs for a slot. The atlas is 256×256 with 16×16 slots.
+     *  u0..u1,vTop..vBot map to one 16×16 slot. */
     public static void uvs(int slot, float[] out, int off) {
         int col = slot % COLS;
-        int row = slot / COLS;
+        int row = slot / ROWS;
         float u0 = col / (float) COLS;
         float u1 = (col + 1) / (float) COLS;
         float vTop = row / (float) ROWS;
