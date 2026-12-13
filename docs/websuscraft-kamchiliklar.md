@@ -60,7 +60,8 @@ belgilangan: ✅ tuzatildi, ⬜ qoldi.
 | 40 | `heightAt()` har ustun uchun 6-8 marta noise hisoblaydi | `World.java` | Dunyo generatsiyasi sekinroq, telefonda "pop-in" | o'rta | ⬜ |
 | 41 | `chunkAt()` faqat 1 chunk kesh saqlaydi | `World.java` | Aralash o'qishlarda `HashMap` qidiruvi ko'p | past | ⬜ |
 | 42 | `ensureAround()` va `buildVis()` har kadrda butun ro'yxatni aylanadi | `World.java` | Chunk yuklashda FPS tushadi | past | ⬜ |
-| 43 | Emulatorda FPS ~22 (software GPU) | `GLES20Renderer.java` | Emulatorda o'ynash qiyin; real telefonda tekshirilmagan | o'rta | ⬜ |
+| 43 | Emulator `adb screencap` GL qatlamini buzib o'qiydi (gorizontal chiziqlar, UI qatlami kadrda yo'q) | emulyator, kod emas | Skrinshotdan Android ko'rinishini tasdiqlab bo'lmaydi; FPS logcat'dan olinadi | o'rta | ⬜ |
+| 43a | Emulatorda FPS ~39–44 (software GPU), real telefonda tekshirilmagan | `GLES20Renderer.java` | Emulatorda o'ynash qiyin | o'rta | ⬜ |
 
 ## 4. Ko'rinish / UI muammolari
 

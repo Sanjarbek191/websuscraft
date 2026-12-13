@@ -120,7 +120,8 @@ olingan haqiqiy kadr (1920×1080, 173 KB). Bu muhitda `adb screencap` GL qatlami
 noto'g'ri o'qiydi: rasmda gorizontal chiziqlar bor va UI qatlami (tugmalar,
 hotbar) kadrga tushmagan. Shu sabab Android ko'rinishini vizual tasdiqlab
 bo'lmadi; draw call (38), mesh (81), FPS (39–44) logcat'dan olingan haqiqiy
-raqamlar. Bu — ochiq muammo (kamchiliklar faylida 43-band).
+raqamlar. Emulyator o'lchovi va skrinshot muammosi `docs/websuscraft-kamchiliklar.md`
+43-bandida yozilgan.
 
 
 ### 3-bosqichda qolmagan, lekin hali yo'q
