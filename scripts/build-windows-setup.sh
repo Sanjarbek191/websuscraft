@@ -3,7 +3,7 @@
 # runtime, portable zip, setup exe and the plain jar.
 set -e
 
-VERSION=3.1.0
+VERSION=3.2.0
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JDK="${JDK_HOME:-/c/Users/ttroy/AppData/Local/websuscraft-build/jdk/jdk-17.0.21.1+2}"
 export PATH="$JDK/bin:$PATH"

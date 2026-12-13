@@ -179,6 +179,6 @@ Desktop --shot (13 kadr): inventar to'r to'liq (9 yorqin + 18 xira),
   hotbar qatori, "Blokni tanlang..." izohi; survival kadrida qora shakl yo'q.
 Desktop --bench (640×360 ichki): yuqori sifat dist=4 29 fps, dist=8 26,
   dist=12 18, dist=16 17; past sifat 60/29/48/59 fps.
-Android APK: release/WebsusCraft-3.0.0-debug.apk, 109 215 B, imzo tekshirildi.
+Android APK: release/WebsusCraft-3.2.0.apk, 109 215 B, imzo tekshirildi.
 Android emulyator (swiftshader): 18–23 fps, xatosiz ishga tushdi.
 ```

@@ -35,11 +35,12 @@
 
 ### 1. Yuklab olish
 
-3.1.0 versiyasini bu yerdan oling: **[Releases v3.1.0-pc](../../releases/tag/v3.1.0-pc)**
+3.2.0 versiyasini bu yerdan oling: **[Releases v3.2.0](../../releases/tag/v3.2.0)**
 
-- **`WebsusCraft-Setup-3.1.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
-- **`WebsusCraft-3.1.0-portable.zip`** — o'rnatmasdan ishlatish uchun
-- **`WebsusCraft-3.1.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
+- **`WebsusCraft-Setup-3.2.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
+- **`WebsusCraft-3.2.0-portable.zip`** — o'rnatmasdan ishlatish uchun
+- **`WebsusCraft-3.2.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
+- **`WebsusCraft-3.2.0.apk`** — Android telefon yoki planshet uchun
 
 ### 2. Ishga tushirish
 
