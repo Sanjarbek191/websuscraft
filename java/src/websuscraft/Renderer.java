@@ -179,7 +179,7 @@ public final class Renderer {
             if (Blocks.leaves(id)) shade = Math.max(shade, 0.82 * dayLight);
             // Ambient floor: a face in full shadow keeps some of its colour, so no
             // block ever turns into a black shape.
-            if (shade < 0.42) shade = 0.42;
+            if (shade < 0.52) shade = 0.52;
             if (torchOn) {
                 double tdx = bx + 0.5 - torchX, tdy = by + 0.5 - torchY, tdz = bz + 0.5 - torchZ;
                 double td = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);

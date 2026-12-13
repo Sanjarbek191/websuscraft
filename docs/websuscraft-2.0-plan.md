@@ -149,7 +149,7 @@ Uchta shikoyat tuzatildi. Ikkala nishon (kompyuter + Android) yangilandi.
 - Android `GLES20Renderer.java`: `GL_LINEAR` + `GL_LINEAR_MIPMAP_LINEAR`,
   `glGenerateMipmap`, `GL_TEXTURE_MAX_LEVEL=4`; shader katak ichidagi
   paddingni `uTileMap` bilan hisoblaydi.
-- Yorug'lik: AO minimumi 0.45, `shade` eng kami 0.42 (ambient floor) —
+- Yorug'lik: AO minimumi 0.45, `shade` eng kami 0.52 (ambient floor) —
   soyadagi tomonlar qora shakl bo'lib qolmaydi. Tuman `far*0.62` dan boshlanadi.
 - Barglar `Blocks.java`: keng yumshoq klasterlar + bir marta blur, alfa 218.
 
