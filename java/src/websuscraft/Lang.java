@@ -36,7 +36,7 @@ public final class Lang {
             C_JOINED_SERVER = 94, C_DIED = 95, C_HARDCORE_DEAD = 96, C_RESPAWNED = 97,
             C_FELL = 98, C_DROWN = 99, C_STARVE = 100, C_SELECTED = 101,
             C_CHAT_HELP = 102, C_ZERO = 103, C_DAY = 104, C_NIGHT = 105, C_LEFT = 106,
-            C_WELCOME = 107;
+            C_WELCOME = 107, INV_NONE = 108;
 
     private static final String[][] T = new String[4][130];
 
@@ -107,6 +107,8 @@ public final class Lang {
                 "Выберите блок: он попадёт в выбранную ячейку",
                 "Pick a block: it goes into the selected slot");
         set(INV_CLOSE, "Yopish", "Ёпиш", "Закрыть", "Close");
+        set(INV_NONE, "Bu blok sizda yo'q", "Бу блок сизда йўқ", "Этого блока у вас нет",
+                "You do not have this block");
         set(CHOSEN, "Tanlangan", "Танланган", "Выбрано", "Selected");
         set(SERVER_OPEN, "Server ochiq, port ", "Сервер очиқ, порт ", "Сервер открыт, порт ", "Server open, port ");
         set(SERVER_JOINED, "Ulandi", "Уланди", "Подключено", "Connected");

@@ -133,3 +133,52 @@ raqamlar. Emulyator o'lchovi va skrinshot muammosi `docs/websuscraft-kamchilikla
 
 
 **Commit:** after each phase, commit + push to `origin/master`. Code unchanged until Phase 3 — only docs updated.
+## 3.2-bosqich — silliq grafika, survival sakrashi, to'liq inventar (2026-12-13)
+
+Uchta shikoyat tuzatildi. Ikkala nishon (kompyuter + Android) yangilandi.
+
+### 1. Grafika: piksel o'rniga silliq tekstura
+- `TexAtlas.java` (ikkala nishonda bir xil): 32×32 tekstura 64 pikselli
+  katakka joylashadi (`TILE=32`, `PAD=16`, `CELL=64`), atlas 1024×1024 (POT).
+  Chekka piksellar paddingga ko'chiriladi, shuning uchun linear filtr va
+  mipmap qo'shni katakni aralashtirmaydi.
+- Kompyuter `Renderer.java`: `sampleSmooth()` bilinear, butun kadrga.
+  Yaqin yuzalar (20 blokdan yaqin) — bilinear; o'rta masofa — 4 teksel
+  o'rtachasi; uzoq — nearest. Butun kadr uchun bilinear 2× sekin edi,
+  shu sabab uch bosqichli tanlov qilindi (o'lchov pastda).
+- Android `GLES20Renderer.java`: `GL_LINEAR` + `GL_LINEAR_MIPMAP_LINEAR`,
+  `glGenerateMipmap`, `GL_TEXTURE_MAX_LEVEL=4`; shader katak ichidagi
+  paddingni `uTileMap` bilan hisoblaydi.
+- Yorug'lik: AO minimumi 0.45, `shade` eng kami 0.42 (ambient floor) —
+  soyadagi tomonlar qora shakl bo'lib qolmaydi. Tuman `far*0.62` dan boshlanadi.
+- Barglar `Blocks.java`: keng yumshoq klasterlar + bir marta blur, alfa 218.
+
+### 2. Survival'da uchish xatosi
+- Sabab `Player.step()`: havoda `vy <= 0` bo'lganda yana sakrash (cheksiz
+  sakrash = uchish). Endi sakrash faqat yerda (`ground` sharti) ishlaydi.
+- `Game.play()` himoyasi: survival'da `flying` har kadr `false` bo'ladi;
+  `/fly` survival'da rad etiladi.
+- Sinov (`FlyTest`, reflection): survival + probel 2 s → y 71.00 → 71.98,
+  peak 72.33 (bir sakrash), `flying=false`; majburiy `flying=true` → `false`;
+  creative + probel → y 77.75, `flying=true`; survival `/fly` → `false`.
+
+### 3. To'liq inventar
+- Kompyuter `Game.java`: `E` bilan ochiladi, 9×3 to'r = 27 blok (butun
+  `Blocks.COUNT-1`), o'zbekcha nom, hover, pastda hotbar qatori (9 uya).
+  Survival'da qo'lda yo'q bloklar qoraytirilgan va tanlanmaydi, lekin
+  ro'yxat to'liq ko'rinadi. Sichqoncha bosish + g'ildirak ishlaydi.
+- Android `MainActivity.java`: "Inventar" tugmasi 5 ustunli sensorli to'rni
+  ochadi (ikonka + nom); tanlangan blok belgilangan hotbar uyasiga tushadi.
+  Sinov: tugma bosildi (`inventory dialog open, slot=1`), blok tanlandi
+  (`hotbar 1 = 1 (O'tli blok)`).
+- `Shot.java`: `inventory.png`, `inventory-creative.png` kadrlari qo'shildi.
+
+### O'lchovlar
+```
+Desktop --shot (13 kadr): inventar to'r to'liq (9 yorqin + 18 xira),
+  hotbar qatori, "Blokni tanlang..." izohi; survival kadrida qora shakl yo'q.
+Desktop --bench (640×360 ichki): yuqori sifat dist=4 29 fps, dist=8 26,
+  dist=12 18, dist=16 17; past sifat 60/29/48/59 fps.
+Android APK: release/WebsusCraft-3.0.0-debug.apk, 109 215 B, imzo tekshirildi.
+Android emulyator (swiftshader): 18–23 fps, xatosiz ishga tushdi.
+```

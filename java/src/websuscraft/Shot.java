@@ -48,6 +48,20 @@ public final class Shot {
         settings.qualityLevel = qualityLevel;
         save(settings, new File(out, "settings.png"));
 
+        Game inv = new Game();
+        inv.mode = Game.SURVIVAL;
+        inv.newWorld(20251210L);
+        inv.state = Game.INVENTORY;
+        inv.qualityLevel = qualityLevel;
+        save(inv, new File(out, "inventory.png"));
+
+        Game invCreative = new Game();
+        invCreative.mode = Game.CREATIVE;
+        invCreative.newWorld(20251210L);
+        invCreative.state = Game.INVENTORY;
+        invCreative.qualityLevel = qualityLevel;
+        save(invCreative, new File(out, "inventory-creative.png"));
+
         Game survival = new Game();
         survival.mode = Game.SURVIVAL;
         survival.newWorld(20251210L);

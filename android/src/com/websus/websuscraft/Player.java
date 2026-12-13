@@ -76,10 +76,8 @@ public final class Player {
                 y += vy * dt;
                 return;
             }
-        } else if (jump && vy <= 0 && !inWater) {
-            vy = JUMP;
-            onGround = false;
         }
+        // No jump in mid-air: a held space bar must not lift a falling player.
 
         if (inWater) {
             if (jump) {

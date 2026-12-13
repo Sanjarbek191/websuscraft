@@ -158,8 +158,9 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private final Rectangle fullB = new Rectangle(270, 360, 260, 28);
     private final Rectangle settingsBackR = new Rectangle(270, 396, 260, 28);
     private final Rectangle[] pauseB = new Rectangle[5];
-    private final Rectangle invCloseR = new Rectangle(320, 290, 160, 28);
-    private final int invX = 202, invY = 150, invCell = 44;
+    private final Rectangle invCloseR = new Rectangle(320, 326, 160, 26);
+    private final int invX = 220, invY = 140, invCell = 40;
+    private final Rectangle invHotR = new Rectangle(247, 272, 306, 34);
     private final Rectangle[] deadB = new Rectangle[2];
     private final Rectangle[] langB = new Rectangle[4];
     private final Rectangle langBack = new Rectangle(270, 366, 260, 26);
@@ -668,6 +669,11 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         }
 
         boolean creative = mode == CREATIVE;
+        if (!creative && flying) {
+            // Safety net: no mode switch or command may leave survival flying.
+            flying = false;
+            addChat(Lang.t(Lang.C_FLY_SURVIVAL));
+        }
         double speed = creative && flying ? 9.0 : 4.4;
         boolean sneak = keysHeld(KeyEvent.VK_SHIFT) || keysHeld(KeyEvent.VK_CONTROL) && false;
         double forward = (keysHeld(KeyEvent.VK_W) ? 1 : 0) - (keysHeld(KeyEvent.VK_S) ? 1 : 0);
@@ -1325,25 +1331,74 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     }
 
     private void drawInventory(Graphics2D g) {
-        g.setColor(new Color(0, 0, 0, 170));
+        g.setColor(new Color(0, 0, 0, 185));
         g.fillRect(0, 0, RW, RH);
-        text(g, Lang.t(Lang.INV_TITLE), RW / 2, 118, 24, 0xEDEDED, true);
-        text(g, Lang.t(Lang.INV_HINT), RW / 2, 138, 12, 0xC0C0C0, true);
-        for (int i = 0; i < 18; i++) {
+        g.setColor(new Color(28, 30, 38, 240));
+        g.fillRect(invX - 14, 104, 9 * invCell + 28, 240);
+        g.setColor(new Color(70, 78, 96));
+        g.drawRect(invX - 14, 104, 9 * invCell + 28, 240);
+        text(g, Lang.t(Lang.INV_TITLE), RW / 2, 124, 22, 0xEDEDED, true);
+
+        String hoverName = null;
+        int hoverCount = 0;
+        for (int i = 0; i < Blocks.COUNT - 1; i++) {
             int id = i + 1;
-            if (id >= Blocks.COUNT) break;
             int x = invX + (i % 9) * invCell;
             int y = invY + (i / 9) * invCell;
-            boolean hover = gx > x && gx < x + invCell - 4 && gy > y && gy < y + invCell - 4;
-            g.setColor(new Color(hover ? 200 : 120, hover ? 200 : 120, hover ? 200 : 120, 190));
-            g.fillRect(x, y, invCell - 4, invCell - 4);
-            g.setColor(new Color(40, 40, 40));
-            g.drawRect(x, y, invCell - 5, invCell - 5);
-            g.drawImage(Blocks.ICON[id], x + 5, y + 5, 30, 30, null);
+            boolean hover = gx >= x && gx < x + invCell - 2 && gy >= y && gy < y + invCell - 2;
+            int haveSlot = hotbarSlotOf(id);
+            boolean owned = mode == CREATIVE || haveSlot >= 0;
+            g.setColor(hover ? new Color(92, 100, 118, 235)
+                    : owned ? new Color(70, 74, 88, 225) : new Color(44, 46, 54, 215));
+            g.fillRect(x, y, invCell - 2, invCell - 2);
+            g.setColor(new Color(24, 26, 30));
+            g.drawRect(x, y, invCell - 3, invCell - 3);
+            g.drawImage(Blocks.ICON[id], x + 4, y + 4, invCell - 10, invCell - 10, null);
+            if (!owned) {
+                g.setColor(new Color(0, 0, 0, 150));
+                g.fillRect(x + 1, y + 1, invCell - 4, invCell - 4);
+            }
+            if (haveSlot >= 0) {
+                int n = counts[haveSlot];
+                if (mode != CREATIVE && n > 0) {
+                    text(g, Integer.toString(n), x + invCell - 6, y + invCell - 7, 11, 0xFFFFFF, true);
+                }
+                g.setColor(new Color(255, 226, 120));
+                g.drawRect(x, y, invCell - 3, invCell - 3);
+            }
+            if (hover) {
+                hoverName = Lang.block(id);
+                hoverCount = mode == CREATIVE ? -1 : (haveSlot >= 0 ? counts[haveSlot] : 0);
+            }
         }
-        g.drawImage(Blocks.ICON[hotbar[slot]], invX, 292, 30, 30, null);
-        text(g, Lang.t(Lang.CHOSEN) + ": " + Lang.block(hotbar[slot]), invX + 38, 312, 13, 0xFFFF88, false);
+
+        // Hotbar row: shows where each block sits and which slot is selected.
+        for (int i = 0; i < 9; i++) {
+            int sx = invHotR.x + i * 34;
+            boolean sel = i == slot;
+            g.setColor(sel ? new Color(96, 104, 124) : new Color(56, 60, 70));
+            g.fillRect(sx, invHotR.y, 32, 32);
+            g.setColor(sel ? new Color(255, 226, 120) : new Color(110, 116, 130));
+            g.drawRect(sx, invHotR.y, 31, 31);
+            g.drawImage(Blocks.ICON[hotbar[i]], sx + 4, invHotR.y + 4, 24, 24, null);
+            text(g, Integer.toString(i + 1), sx + 2, invHotR.y + 10, 9, 0xA0A0A0, true);
+        }
+
+        String line = hoverName == null ? Lang.t(Lang.INV_HINT) : hoverName;
+        text(g, line, RW / 2, 318, 13, hoverName == null ? 0xC0C0C0 : 0xFFFF88, true);
+        if (hoverName != null && mode != CREATIVE) {
+            text(g, hoverCount > 0 ? hoverCount + " dona" : Lang.t(Lang.INV_NONE),
+                    RW / 2, 334, 11, 0xA8A8A8, true);
+        }
         button(g, invCloseR, Lang.t(Lang.INV_CLOSE), invCloseR.contains(mouseX, mouseY));
+    }
+
+    /** Hotbar slot that holds this block, or -1. */
+    private int hotbarSlotOf(int id) {
+        for (int i = 0; i < 9; i++) {
+            if (hotbar[i] == id && (mode == CREATIVE || counts[i] > 0)) return i;
+        }
+        return -1;
     }
 
     // ---------------------------------------------------------------- hud
@@ -1733,8 +1788,13 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 addChat(Lang.t(Lang.C_SPAWN));
                 break;
             case "fly":
+                if (mode != CREATIVE) {
+                    // Flight is a creative tool only. Survival keeps gravity.
+                    flying = false;
+                    addChat(Lang.t(Lang.C_FLY_SURVIVAL));
+                    break;
+                }
                 flying = !flying;
-                if (flying && mode != CREATIVE) addChat(Lang.t(Lang.C_FLY_SURVIVAL));
                 addChat(Lang.t(flying ? Lang.C_FLY_ON : Lang.C_FLY_OFF));
                 break;
             case "clear":
@@ -2051,18 +2111,32 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 grab();
                 return;
             }
-            for (int i = 0; i < 18; i++) {
-                int id = i + 1;
-                if (id >= Blocks.COUNT) break;
-                int x = invX + (i % 9) * invCell;
-                int y = invY + (i / 9) * invCell;
-                if (gx >= x && gx < x + invCell - 4 && gy >= y && gy < y + invCell - 4) {
-                    hotbar[slot] = id;
-                    counts[slot] = mode == CREATIVE ? 0 : 64;
+            for (int i = 0; i < 9; i++) {
+                int sx = invHotR.x + i * 34;
+                if (gx >= sx && gx < sx + 32 && gy >= invHotR.y && gy < invHotR.y + 32) {
+                    slot = i;
                     nameTimer = 2.0;
-                    addChat(Lang.t(Lang.C_SELECTED) + Lang.block(id));
                     return;
                 }
+            }
+            for (int i = 0; i < Blocks.COUNT - 1; i++) {
+                int id = i + 1;
+                int x = invX + (i % 9) * invCell;
+                int y = invY + (i / 9) * invCell;
+                if (gx < x || gx >= x + invCell - 2 || gy < y || gy >= y + invCell - 2) continue;
+                int haveSlot = hotbarSlotOf(id);
+                if (haveSlot >= 0) {
+                    slot = haveSlot;
+                } else if (mode == CREATIVE) {
+                    hotbar[slot] = id;
+                    counts[slot] = 0;
+                } else {
+                    addChat(Lang.t(Lang.INV_NONE));
+                    return;
+                }
+                nameTimer = 2.0;
+                addChat(Lang.t(Lang.C_SELECTED) + Lang.block(id));
+                return;
             }
         } else if (state == DEAD) {
             if (deadB[0].contains(gx, gy)) {
@@ -2216,6 +2290,12 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent e) {
+        if (state == INVENTORY) {
+            slot = (slot + e.getWheelRotation()) % 9;
+            if (slot < 0) slot += 9;
+            nameTimer = 2.0;
+            return;
+        }
         if (state != PLAY) return;
         slot = (slot + e.getWheelRotation()) % 9;
         if (slot < 0) slot += 9;

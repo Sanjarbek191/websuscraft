@@ -1,20 +1,25 @@
 package websuscraft;
 
-/** Texture atlas: 16x16 pixel tiles, 256×256 total atlas.
- * Each block's procedural texture stays 32×32 (TEX_SIZE), but the atlas
- * slot is 16×16 pixels — the shader samples the top‑left 16×16 region of
- * the 32×32 texture, preserving pixel detail while keeping the atlas small.
- * Mipmap is enabled (LINEAR_MIPMAP_LINEAR) so the texture filters smoothly
- * on mobile; NEAREST + mipmap preserves the pixel‑art look at a distance. */
+/** Texture atlas with soft, padded tiles.
+ *
+ *  The game draws 32x32 textures in code. The atlas keeps one padded cell per
+ *  tile: 32 pixels of texture in a 64 pixel cell, with the border pixels
+ *  copied into the 16 pixel padding. The padding stops linear filtering and
+ *  mipmaps from mixing two neighbouring tiles, so a block face never shows a
+ *  line of another block. The atlas is 16 x 16 cells of 64 pixels = 1024 x 1024,
+ *  a power of two, so mipmaps are allowed. */
 public final class TexAtlas {
-    /** 16 columns × 16 rows = 256 slots, enough for all block types. */
     public static final int COLS = 16;
     public static final int ROWS = 16;
-    /** Each slot is 16×16 pixels in the atlas. */
-    public static final int TILE = 16;
-    /** Atlas width/height = COLS × TILE = 256. */
-    public static final int W = COLS * TILE;   // 256
-    public static final int H = ROWS * TILE;  // 256
+    /** Texture pixels per tile. */
+    public static final int TILE = 32;
+    /** Padding around a tile, in pixels. */
+    public static final int PAD = 16;
+    /** One cell = tile + 2 * padding. */
+    public static final int CELL = TILE + PAD * 2;   // 64
+    /** Atlas width/height = COLS * CELL = 1024. */
+    public static final int W = COLS * CELL;
+    public static final int H = ROWS * CELL;
 
     public final int[] px = new int[W * H];
     private static final int[] slotOf = new int[Blocks.COUNT * 2];
@@ -34,18 +39,18 @@ public final class TexAtlas {
         }
     }
 
-    /** Pack a 32×32 texture into the 16×16 atlas slot: takes the top‑left 16×16 region. */
+    /** Copy a 32x32 texture into its cell and repeat the edge into the padding. */
     private int pack(int[] tex) {
         int slot = 0;
         while (slot < slotOf.length && slotUsed(slot)) slot++;
         if (slot >= COLS * ROWS) return 0; // atlas full
-        int ox = (slot % COLS) * TILE;
-        int oy = (slot / COLS) * TILE;
-        // copy top‑left 16×16 region from the 32×32 source texture
-        for (int y = 0; y < TILE; y++) {
-            for (int x = 0; x < TILE; x++) {
-                int c = tex[y * 32 + x];   // source is 32×32
-                px[(oy + y) * W + (ox + x)] = c;
+        int ox = (slot % COLS) * CELL;
+        int oy = (slot / COLS) * CELL;
+        for (int y = -PAD; y < TILE + PAD; y++) {
+            int sy = y < 0 ? 0 : y >= TILE ? TILE - 1 : y;
+            for (int x = -PAD; x < TILE + PAD; x++) {
+                int sx = x < 0 ? 0 : x >= TILE ? TILE - 1 : x;
+                px[(oy + PAD + y) * W + (ox + PAD + x)] = tex[sy * TILE + sx];
             }
         }
         markUsed(slot);
@@ -53,8 +58,14 @@ public final class TexAtlas {
     }
 
     private static final boolean[] used = new boolean[COLS * ROWS];
-    private static boolean slotUsed(int s) { return used[s]; }
-    private static void markUsed(int s) { used[s] = true; }
+
+    private static boolean slotUsed(int s) {
+        return used[s];
+    }
+
+    private static void markUsed(int s) {
+        used[s] = true;
+    }
 
     public static int slotSide(int id) {
         int s = slotOf[id * 2];
@@ -67,15 +78,14 @@ public final class TexAtlas {
         return s < 0 ? slotOf[Blocks.STONE * 2] : s;
     }
 
-    /** UVs for a slot. The atlas is 256×256 with 16×16 slots.
-     *  u0..u1,vTop..vBot map to one 16×16 slot. */
+    /** UVs of the texture part of a slot, not the padding. */
     public static void uvs(int slot, float[] out, int off) {
         int col = slot % COLS;
-        int row = slot / ROWS;
-        float u0 = col / (float) COLS;
-        float u1 = (col + 1) / (float) COLS;
-        float vTop = row / (float) ROWS;
-        float vBot = (row + 1) / (float) ROWS;
+        int row = slot / COLS;
+        float u0 = (col * CELL + PAD) / (float) W;
+        float u1 = (col * CELL + PAD + TILE) / (float) W;
+        float vTop = (row * CELL + PAD) / (float) H;
+        float vBot = (row * CELL + PAD + TILE) / (float) H;
         out[off] = u0; out[off + 1] = vTop;
         out[off + 2] = u1; out[off + 3] = vTop;
         out[off + 4] = u1; out[off + 5] = vBot;

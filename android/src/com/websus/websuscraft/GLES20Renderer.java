@@ -38,7 +38,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     private int atlasTex;
     private int prog;
     private int aPos, aUv, aShade, aSlot;
-    private int uMvp, uModelView, uFogColor, uFogNear, uFogFar, uCols, uRows;
+    private int uMvp, uModelView, uFogColor, uFogNear, uFogFar, uCols, uRows, uTileMap;
 
     private final float[] mvp = new float[16];
     private final float[] proj = new float[16];
@@ -106,6 +106,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         uFogFar = GLES20.glGetUniformLocation(prog, "uFogFar");
         uCols = GLES20.glGetUniformLocation(prog, "uCols");
         uRows = GLES20.glGetUniformLocation(prog, "uRows");
+        uTileMap = GLES20.glGetUniformLocation(prog, "uTileMap");
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glEnable(GLES20.GL_CULL_FACE);
@@ -221,6 +222,8 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         }
         GLES20.glUniform1f(uCols, TexAtlas.COLS);
         GLES20.glUniform1f(uRows, TexAtlas.ROWS);
+        GLES20.glUniform3f(uTileMap, TexAtlas.CELL / (float) TexAtlas.W,
+                TexAtlas.PAD / (float) TexAtlas.W, TexAtlas.TILE / (float) TexAtlas.W);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTex);
         GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uTex"), 0);
@@ -460,10 +463,10 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         int[] tex = new int[1];
         GLES20.glGenTextures(1, tex, 0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[0]);
-        // No mipmap: tiles are 16 px in a 256 px atlas, and mip levels mix
-        // neighbouring tiles, which shows up as noise on the ground.
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
+        // 32 px tiles in 64 px padded cells: linear filtering and mipmaps are
+        // safe, because the 16 px padding holds copies of the edge pixels.
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
         java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(at.px.length * 4);
@@ -472,6 +475,9 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         buf.position(0);
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, TexAtlas.W, TexAtlas.H, 0,
                 GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf);
+        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+        // Stop at 1/16 size: smaller mips would average whole cells together.
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, 0x813D /* GL_TEXTURE_MAX_LEVEL */, 4);
         return tex[0];
     }
 
@@ -485,6 +491,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 "uniform mat4 uModelView;\n" +
                 "uniform float uCols;\n" +
                 "uniform float uRows;\n" +
+                "uniform vec3 uTileMap;\n" +
                 "varying vec2 vUv;\n" +
                 "varying float vShade;\n" +
                 "varying float vDist;\n" +
@@ -494,7 +501,8 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 "  float col = mod(aSlot, uCols);\n" +
                 "  float row = floor(aSlot / uCols);\n" +
                 "  vec2 tile = fract(aUv);\n" +
-                "  vUv = vec2((col + tile.x) / uCols, (row + tile.y) / uRows);\n" +
+                "  vUv = vec2(col * uTileMap.x + uTileMap.y + tile.x * uTileMap.z,\n" +
+                "             row * uTileMap.x + uTileMap.y + tile.y * uTileMap.z);\n" +
                 "  vShade = aShade;\n" +
                 "  vDist = -mv.z;\n" +
                 "}\n";

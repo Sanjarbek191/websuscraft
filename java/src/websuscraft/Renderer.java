@@ -133,6 +133,9 @@ public final class Renderer {
                 double cxb = bx + 0.5 - ex, cyb = by + 0.5 - ey, czb = bz + 0.5 - ez;
                 double d2 = cxb * cxb + czb * czb;
                 if (d2 > far * far) continue;
+                // Blocks within reach of the eye are not drawn: a face at 0.5
+                // blocks fills the frame as a large dark blob.
+                if (d2 + cyb * cyb < 0.64) continue;
                 boolean sideOnly = d2 > 72 * 72 || (g.lowQuality && d2 > 40 * 40);
                 for (int d = 0; d < 6; d++) {
                     int[] dir = DIRS[d];
@@ -172,6 +175,11 @@ public final class Renderer {
             double shade = (shadeLevel + 0.5) / 8.0;
             if (id == Blocks.WATER) shade *= 0.92;
             if (id == Blocks.TORCH) shade = 1.0;
+            // Leaves stay soft and readable: they are thin and let light through.
+            if (Blocks.leaves(id)) shade = Math.max(shade, 0.82 * dayLight);
+            // Ambient floor: a face in full shadow keeps some of its colour, so no
+            // block ever turns into a black shape.
+            if (shade < 0.42) shade = 0.42;
             if (torchOn) {
                 double tdx = bx + 0.5 - torchX, tdy = by + 0.5 - torchY, tdz = bz + 0.5 - torchZ;
                 double td = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
@@ -365,6 +373,8 @@ public final class Renderer {
     private final int[] lut = new int[1024];
     private int[] lutTex;
     private double lutShade = -1;
+    private boolean lutAlpha;
+    private final boolean[] lutHasAlpha = new boolean[512];
     public static int lastFaces;
 
     /** Shaded and fogged copies of a texture, kept for reuse. */
@@ -377,14 +387,19 @@ public final class Renderer {
         int fk = (int) (fog * 60.0);
         int cacheKey = key * 4096 + sk * 64 + fk;
         int slot = (key * 977 + sk * 17 + fk) & 511;
-        if (lutUsed[slot] && lutKeys[slot] == cacheKey) return lutCache[slot];
+        if (lutUsed[slot] && lutKeys[slot] == cacheKey) {
+            lutAlpha = lutHasAlpha[slot];
+            return lutCache[slot];
+        }
         int[] lut = lutCache[slot];
         if (lut == null) {
             lut = new int[1024];
             lutCache[slot] = lut;
         }
+        boolean anyAlpha = false;
         for (int i = 0; i < tex.length && i < 1024; i++) {
             int c = tex[i];
+            if ((c >>> 24) != 255) anyAlpha = true;
             int r = (int) (((c >> 16) & 255) * shade);
             int gg = (int) (((c >> 8) & 255) * shade);
             int b = (int) ((c & 255) * shade);
@@ -395,6 +410,8 @@ public final class Renderer {
         }
         lutKeys[slot] = cacheKey;
         lutUsed[slot] = true;
+        lutHasAlpha[slot] = anyAlpha;
+        lutAlpha = anyAlpha;
         return lut;
     }
 
@@ -465,14 +482,11 @@ public final class Renderer {
                             zb[idx] = izp;
                             double uu = (w0 * u0 + w1 * u1 + w2 * u2) * invArea;
                             double vv = (w0 * v0 + w1 * v1 + w2 * v2) * invArea;
-                            int tx = (int) (uu * 32);
-                            int ty = (int) (vv * 32);
-                            if (tx < 0) tx = 0;
-                            if (tx > 31) tx = 31;
-                            if (ty < 0) ty = 0;
-                            if (ty > 31) ty = 31;
-                            int c = tex[ty * 32 + tx];
-                            if ((c >>> 24) != 0) px[idx] = c;
+                            // Bilinear sampling on every pixel: the world never
+                            // shows single texels, so no pixel blocks appear.
+                            int c = sampleSmooth(tex, uu, vv, lutAlpha,
+                                    izp > 0.04f ? 2 : izp > 0.015f ? 1 : 0);
+                            if ((c >>> 24) >= 8) px[idx] = c;
                         }
                     }
                 }
@@ -482,6 +496,63 @@ public final class Renderer {
             w0row += dw0y;
             w1row += dw1y;
         }
+    }
+
+    /** Bilinear sample of a 32x32 block texture. Used for every pixel, so a
+     *  texel never shows as a hard square. The opaque path is integer only;
+     *  leaves, glass and water use the alpha-weighted path. */
+    private static int sampleSmooth(int[] tex, double u, double v, boolean alpha, int mode) {
+        if (mode == 0) {
+            int tx = (int) (u * 32.0);
+            int ty = (int) (v * 32.0);
+            return tex[(ty & 31) * 32 + (tx & 31)];
+        }
+        double fx = u * 32.0 - 0.5, fy = v * 32.0 - 0.5;
+        int x0 = (int) fx, y0 = (int) fy;
+        if (fx < x0) x0--;
+        if (fy < y0) y0--;
+        int ax = (int) ((fx - x0) * 256.0), ay = (int) ((fy - y0) * 256.0);
+        int x1 = (x0 + 1) & 31, y1 = (y0 + 1) & 31;
+        x0 &= 31;
+        y0 &= 31;
+        int c00 = tex[y0 * 32 + x0], c10 = tex[y0 * 32 + x1];
+        int c01 = tex[y1 * 32 + x0], c11 = tex[y1 * 32 + x1];
+        if (!alpha && mode == 1) {
+            // Far faces: the four texels are smaller than a pixel, so their
+            // average is smooth enough and costs only adds.
+            int r = (((c00 >> 16) & 255) + ((c10 >> 16) & 255)
+                    + ((c01 >> 16) & 255) + ((c11 >> 16) & 255)) >> 2;
+            int g = (((c00 >> 8) & 255) + ((c10 >> 8) & 255)
+                    + ((c01 >> 8) & 255) + ((c11 >> 8) & 255)) >> 2;
+            int b = ((c00 & 255) + (c10 & 255) + (c01 & 255) + (c11 & 255)) >> 2;
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        if (!alpha) {
+            int w00 = (256 - ax) * (256 - ay), w10 = ax * (256 - ay);
+            int w01 = (256 - ax) * ay, w11 = ax * ay;
+            int r = (((c00 >> 16) & 255) * w00 + ((c10 >> 16) & 255) * w10
+                    + ((c01 >> 16) & 255) * w01 + ((c11 >> 16) & 255) * w11) >> 16;
+            int g = (((c00 >> 8) & 255) * w00 + ((c10 >> 8) & 255) * w10
+                    + ((c01 >> 8) & 255) * w01 + ((c11 >> 8) & 255) * w11) >> 16;
+            int b = ((c00 & 255) * w00 + (c10 & 255) * w10
+                    + (c01 & 255) * w01 + (c11 & 255) * w11) >> 16;
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        double dax = ax / 256.0, day = ay / 256.0;
+        double w00 = (1 - dax) * (1 - day) * (((c00 >>> 24) & 255) / 255.0);
+        double w10 = dax * (1 - day) * (((c10 >>> 24) & 255) / 255.0);
+        double w01 = (1 - dax) * day * (((c01 >>> 24) & 255) / 255.0);
+        double w11 = dax * day * (((c11 >>> 24) & 255) / 255.0);
+        double sum = w00 + w10 + w01 + w11;
+        if (sum < 1e-4) return 0;
+        int r = (int) ((((c00 >> 16) & 255) * w00 + ((c10 >> 16) & 255) * w10
+                + ((c01 >> 16) & 255) * w01 + ((c11 >> 16) & 255) * w11) / sum);
+        int gg = (int) ((((c00 >> 8) & 255) * w00 + ((c10 >> 8) & 255) * w10
+                + ((c01 >> 8) & 255) * w01 + ((c11 >> 8) & 255) * w11) / sum);
+        int b = (int) (((c00 & 255) * w00 + (c10 & 255) * w10
+                + (c01 & 255) * w01 + (c11 & 255) * w11) / sum);
+        int a = (int) ((w00 + w10 + w01 + w11) / 4 * 255);
+        return (a << 24) | (r << 16) | (gg << 8) | b;
     }
 
     private void drawPlayers(Game g, Graphics2D g2) {

@@ -27,10 +27,12 @@ public class MainActivity extends Activity {
     private GLES20Renderer renderer;
     private TextView infoText;
     private final ImageButton[] hotbarButtons = new ImageButton[9];
-    private static final int[] HOTBAR = {
+    private final int[] HOTBAR = {
         Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
         Blocks.LOG, Blocks.LEAVES, Blocks.SAND, Blocks.BRICK
     };
+    /** Hotbar slot that the next pick from the inventory fills. */
+    private int hotbarSlot = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -189,6 +191,7 @@ public class MainActivity extends Activity {
             lp.setMargins(dp(3), 0, dp(3), 0);
             b.setLayoutParams(lp);
             b.setOnClickListener(v -> {
+                hotbarSlot = index;
                 renderer.buildBlock = HOTBAR[index];
                 Toast.makeText(this, "Blok: " + Blocks.NAME[HOTBAR[index]], Toast.LENGTH_SHORT).show();
                 highlight(index);
@@ -202,6 +205,21 @@ public class MainActivity extends Activity {
         barLp.bottomMargin = dp(10);
         root.addView(bar, barLp);
         highlight(0);
+
+        // Inventory button (above the hotbar, left of center): the full block
+        // list, one touch picks a block for the marked hotbar slot.
+        Button inv = new Button(this);
+        inv.setText("Inventar");
+        inv.setTextSize(15);
+        inv.setMinWidth(dp(96));
+        inv.setMinHeight(dp(44));
+        inv.setOnClickListener(v -> showInventoryDialog());
+        FrameLayout.LayoutParams invLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        invLp.gravity = Gravity.BOTTOM | Gravity.LEFT;
+        invLp.setMargins(dp(16), 0, 0, dp(170));
+        root.addView(inv, invLp);
+        inv.bringToFront();
 
         // Camera drag on the GL view. Buttons, joystick and hotbar sit above
         // it and receive their own touches first, so this listener only
@@ -249,6 +267,65 @@ public class MainActivity extends Activity {
             if (hotbarButtons[i] == null) continue;
             hotbarButtons[i].setBackgroundColor(i == index ? 0xCCFFFFFF : 0x66000000);
         }
+    }
+
+    /** All blocks with their Uzbek names, as a touch grid. A pick fills the
+     *  marked hotbar slot. */
+    private void showInventoryDialog() {
+        android.util.Log.i(TAG, "inventory dialog open, slot=" + (hotbarSlot + 1));
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(5);
+        grid.setPadding(dp(8), dp(8), dp(8), dp(8));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Inventar")
+                .setView(new android.widget.ScrollView(this))
+                .setNegativeButton("Yopish", null)
+                .create();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(grid);
+        dialog.setView(scroll);
+        dialog.setTitle("Inventar - " + (hotbarSlot + 1) + "-uya");
+        for (int id = 1; id < Blocks.COUNT; id++) {
+            final int blockId = id;
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.setPadding(dp(4), dp(4), dp(4), dp(6));
+            ImageButton icon = new ImageButton(this);
+            icon.setPadding(dp(3), dp(3), dp(3), dp(3));
+            icon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            icon.setBackgroundColor(0x22000000);
+            int rid = getResources().getIdentifier("block_" + blockId, "drawable", getPackageName());
+            if (rid != 0) icon.setImageResource(rid);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(56), dp(56));
+            icon.setLayoutParams(ilp);
+            TextView name = new TextView(this);
+            name.setText(Blocks.NAME[blockId]);
+            name.setTextSize(9);
+            name.setTextColor(0xFFFFFFFF);
+            name.setGravity(Gravity.CENTER);
+            name.setMaxWidth(dp(64));
+            cell.addView(icon);
+            cell.addView(name);
+            View.OnClickListener pick = v -> {
+                HOTBAR[hotbarSlot] = blockId;
+                ImageButton hb = hotbarButtons[hotbarSlot];
+                if (hb != null) {
+                    int hr = getResources().getIdentifier("block_" + blockId, "drawable", getPackageName());
+                    if (hr != 0) hb.setImageResource(hr);
+                }
+                renderer.buildBlock = blockId;
+                highlight(hotbarSlot);
+                android.util.Log.i(TAG, "hotbar " + (hotbarSlot + 1) + " = " + blockId
+                        + " (" + Blocks.NAME[blockId] + ")");
+                Toast.makeText(this, "Blok: " + Blocks.NAME[blockId], Toast.LENGTH_SHORT).show();
+                dialog.dismiss();
+            };
+            cell.setOnClickListener(pick);
+            icon.setOnClickListener(pick);
+            grid.addView(cell, new android.widget.GridLayout.LayoutParams());
+        }
+        dialog.show();
     }
 
     /** Asks for a seed and starts that world. Same seed, same world. */

@@ -333,16 +333,20 @@ public final class Blocks {
         return t;
     }
 
+    // Leaves: broad clusters of light and shade with a few rounded gaps, then
+    // one blur pass. No single texel stands out, so a tree never looks like a
+    // black or dotted shape.
     private static int[] leaves(Random r, int cr, int cg, int cb) {
         int[] t = blank();
         for (int y = 0; y < TEX_SIZE; y++) {
             for (int x = 0; x < TEX_SIZE; x++) {
-                int v = n(r, 14);
-                int hole = r.nextInt(10) < 2 ? -24 : 0;
-                t[texIdx(y, x)] = hole < 0 ? 0 : colA(cr + v / 2, cg + v, cb + v / 2, 235);
+                double wave = Math.sin(x * 0.55 + y * 0.31) * 7 + Math.cos(y * 0.72 - x * 0.24) * 6;
+                int v = n(r, 4) + (int) Math.round(wave);
+                boolean gap = (x * 7 + y * 13) % 23 == 0 || (x * 3 + y * 5) % 31 == 0;
+                t[texIdx(y, x)] = gap ? 0 : colA(cr + v / 2, cg + v, cb + v / 2, 218);
             }
         }
-        return t;
+        return blurOnce(t);
     }
 
     private static int[] sand(Random r) {
