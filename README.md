@@ -35,18 +35,21 @@
 
 ### 1. Yuklab olish
 
-Eng so'nggi versiyani bu yerdan oling: **[Releases](../../releases)**
+3.1.0 versiyasini bu yerdan oling: **[Releases v3.1.0-pc](../../releases/tag/v3.1.0-pc)**
 
-- **`WebsusCraft-Setup.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
-- **`WebsusCraft-portable.zip`** — o'rnatmasdan ishlatish uchun
+- **`WebsusCraft-Setup-3.1.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
+- **`WebsusCraft-3.1.0-portable.zip`** — o'rnatmasdan ishlatish uchun
+- **`WebsusCraft-3.1.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
 
 ### 2. Ishga tushirish
 
-Setup faylini ishga tushiring va ko'rsatmalarga ergashing. O'yin menyuda paydo bo'ladi.
+Setup faylini ishga tushiring va **O'rnatish** tugmasini bosing. O'yin shu joyga tushadi:
+`%LOCALAPPDATA%\Programs\WebsusCraft`. Ish tugagach o'yin o'zi ochiladi, ish stolida va
+Start menyusida `WebsusCraft` yorlig'i paydo bo'ladi.
 
 Yoki zip ni ochib, `WebsusCraft.exe` ni ishga tushiring.
 
-> **Talab:** Windows 10/11, Java 17 (setup o'zi o'rnatadi).
+> **Talab:** Windows 10/11. Java 17 setup va zip ichida keladi, alohida Java o'rnatish kerak emas.
 
 ---
 

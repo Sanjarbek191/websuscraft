@@ -21,8 +21,11 @@ public final class Renderer {
     private double fx, fy, fz, rx, ry, rz, ux, uy, uz;
     private int fogR, fogG, fogB;
     private double far;
-    private final double[] sx = new double[4], sy = new double[4], tu = new double[4], tv = new double[4];
-    private final float[] iz = new float[4];
+    private final double[] sx = new double[8], sy = new double[8], tu = new double[8], tv = new double[8];
+    private final float[] iz = new float[8];
+    private final double[] camA = new double[8], camB = new double[8], camC = new double[8];
+    private final double[] clipA = new double[8], clipB = new double[8], clipC = new double[8];
+    private final double[] clipU = new double[8], clipV = new double[8];
     private boolean underwater;
     private double torchX, torchY, torchZ;
     private boolean torchOn;
@@ -159,9 +162,12 @@ public final class Renderer {
                     if (world.opaque(ox, by, oz)) occ++;
                 }
                 ao = 1.0 - occ * (g.qualityLevel == 2 ? 0.30 : 0.20);
+                // Never let the shadow darken a face to black: corners in a forest
+                // have four blocked neighbours, which used to give ao = -0.2.
+                if (ao < 0.45) ao = 0.45;
             }
             // Optimized: quantize shade to 8 levels for effective LUT caching
-            int shadeLevel = (int) (SHADE[d] * (lit ? dayLight : 0.40) * gamma * ao * 8.0);
+            int shadeLevel = (int) (SHADE[d] * (lit ? dayLight : 0.62) * gamma * ao * 8.0);
             shadeLevel = Math.min(7, Math.max(0, shadeLevel));
             double shade = (shadeLevel + 0.5) / 8.0;
             if (id == Blocks.WATER) shade *= 0.92;
@@ -172,7 +178,8 @@ public final class Renderer {
                 if (td < 10) shade = Math.min(1.0, shade + (1.0 - td / 10.0) * 0.75);
             }
             double dist = Math.sqrt(d2);
-            double ft = (dist - 30) / Math.max(1.0, far - 30);
+            double fogStart = far * 0.62;
+            double ft = (dist - fogStart) / Math.max(1.0, far - fogStart);
             if (ft < 0) ft = 0;
             if (ft > 1) ft = 1;
             ft *= ft;
@@ -273,27 +280,55 @@ public final class Renderer {
         }
     }
 
-    /** Near clip distance. Faces closer than this are skipped: a corner very
-     *  close to the eye projects to huge screen coordinates and smears the
-     *  texture over the whole frame. */
-    private static final double NEAR = 0.75;
+    /** Near clip distance in blocks. Faces are cut at this plane, not dropped,
+     *  so a block right in front of the eye no longer smears over the frame. */
+    private static final double NEAR = 0.08;
 
     private void drawFace(int bx, int by, int bz, int d, int[] tex, double shade, double fog,
                           int key) {
+        // The block the eye stands in is not drawn: its faces would fill the frame.
+        if (ex > bx && ex < bx + 1 && ey > by && ey < by + 1 && ez > bz && ez < bz + 1) return;
         double[][] q = QUAD[d];
         for (int i = 0; i < 4; i++) {
             double vx = bx + q[i][0] - ex, vy = by + q[i][1] - ey, vz = bz + q[i][2] - ez;
-            double c = vx * fx + vy * fy + vz * fz;
-            if (c < NEAR) return;
-            double a = vx * rx + vy * ry + vz * rz;
-            double b = vx * ux + vy * uy + vz * uz;
-            sx[i] = w / 2.0 + a / c * scale;
-            sy[i] = h / 2.0 - b / c * scale;
-            iz[i] = (float) (1.0 / c);
+            camA[i] = vx * rx + vy * ry + vz * rz;
+            camB[i] = vx * ux + vy * uy + vz * uz;
+            camC[i] = vx * fx + vy * fy + vz * fz;
             tu[i] = q[i][3];
             tv[i] = q[i][4];
         }
-        rasterFace(tex, shade, fog, key);
+        // Clip the quad against the near plane (Sutherland-Hodgman).
+        int n = 0;
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) & 3;
+            boolean inI = camC[i] >= NEAR;
+            boolean inJ = camC[j] >= NEAR;
+            if (inI) {
+                clipA[n] = camA[i]; clipB[n] = camB[i]; clipC[n] = camC[i];
+                clipU[n] = tu[i]; clipV[n] = tv[i];
+                n++;
+            }
+            if (inI != inJ) {
+                double t = (NEAR - camC[i]) / (camC[j] - camC[i]);
+                clipA[n] = camA[i] + (camA[j] - camA[i]) * t;
+                clipB[n] = camB[i] + (camB[j] - camB[i]) * t;
+                clipC[n] = NEAR;
+                clipU[n] = tu[i] + (tu[j] - tu[i]) * t;
+                clipV[n] = tv[i] + (tv[j] - tv[i]) * t;
+                n++;
+            }
+        }
+        if (n < 3) return;
+        for (int i = 0; i < n; i++) {
+            double c = clipC[i];
+            sx[i] = w / 2.0 + clipA[i] / c * scale;
+            sy[i] = h / 2.0 - clipB[i] / c * scale;
+            iz[i] = (float) (1.0 / c);
+            tu[i] = clipU[i];
+            tv[i] = clipV[i];
+        }
+        int[] lut = shadedLut(tex, shade, fog, key);
+        for (int i = 1; i + 1 < n; i++) tri(0, i, i + 1, lut);
     }
 
     private static final double[][][] QUAD = {

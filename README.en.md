@@ -35,17 +35,20 @@
 
 ### 1. Download
 
-Latest version: **[Releases](../../releases)**
+Download 3.1.0: **[Releases v3.1.0-pc](../../releases/tag/v3.1.0-pc)**
 
-- **`WebsusCraft-Setup.exe`** — installer (recommended)
-- **`WebsusCraft-portable.zip`** — no install needed
+- **`WebsusCraft-Setup-3.1.0.exe`** — installer (recommended)
+- **`WebsusCraft-3.1.0-portable.zip`** — no install needed
+- **`WebsusCraft-3.1.0.jar`** — for your own Java 17 runtime
 
 ### 2. Run
 
-Start the Setup file and follow the steps. The game appears in your Start menu.
+Start the Setup file and press **O'rnatish** (Install). The game goes to
+`%LOCALAPPDATA%\Programs\WebsusCraft`. It opens when the install finishes, and a
+`WebsusCraft` shortcut appears on the desktop and in the Start menu.
 Or unpack the zip and run `WebsusCraft.exe`.
 
-> **Requires:** Windows 10/11, Java 17 (the setup installs it).
+> **Requires:** Windows 10/11. Java 17 is included in the setup and the zip; do not install Java separately.
 
 ---
 

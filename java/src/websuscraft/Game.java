@@ -1036,7 +1036,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     private void drawTitle(Graphics2D g) {
         text(g, "WebsusCraft", RW / 2, 100, 52, 0xEDEDED, true);
-        text(g, "Java nashri 2.1.0", RW / 2, 124, 14, 0xAFAFAF, true);
+        text(g, "Java nashri 3.1.0", RW / 2, 124, 14, 0xAFAFAF, true);
 
         Graphics2D gg = (Graphics2D) g.create();
         gg.translate(RW / 2 + 170, 78);
@@ -1055,7 +1055,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         for (int i = 0; i < labels.length; i++) {
             button(g, titleB[i], labels[i], titleB[i].contains(mouseX, mouseY));
         }
-        text(g, "WebsusCraft 2.1.0", 6, RH - 8, 12, 0xD0D0D0, false);
+        text(g, "WebsusCraft 3.1.0", 6, RH - 8, 12, 0xD0D0D0, false);
         text(g, Lang.LANGS[Lang.current], RW - 90, RH - 8, 12, 0xD0D0D0, true);
     }
 
