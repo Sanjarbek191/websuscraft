@@ -1,23 +1,61 @@
 package websuscraft;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.Collections;
 import java.util.Set;
-import java.util.concurrent.*;
-
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * An endless block world built from 16 x 128 x 16 chunks. A chunk is made the
  * first time it comes near the player and is dropped again when the player
  * walks far away. Nothing is saved on disk; the seed makes the world repeat.
+ *
+ * The land shape is a pure function of the world seed and the world position
+ * ({@link #heightAt}, {@link #biomeAt}), so two neighbouring chunks always
+ * agree on their shared border: no seam, no hole. Trees that cross a border
+ * are written into the neighbour through {@link #put}.
  */
 public final class World {
     public static final int H = 128, SEA = 62, CHUNK = 16;
+
+    // ------------------------------------------------------------- biomes
+    public static final int BIOME_COUNT = 12;
+    public static final int PLAINS = 0, FOREST = 1, BIRCH = 2, DARK_FOREST = 3, DESERT = 4,
+            SAVANNA = 5, JUNGLE = 6, TAIGA = 7, SNOWY = 8, MOUNTAINS = 9, SWAMP = 10, OCEAN = 11;
+
+    /** Biome names: Uzbek (Latin), Uzbek (Cyrillic), Russian, English. */
+    public static final String[][] BIOME_NAMES = {
+        {"Tekislik", "O'rmon", "Qayin o'rmoni", "Qorong'i o'rmon", "Cho'l", "Savanna",
+            "Jungla", "Tayga", "Qorli tekislik", "Tog'lar", "Botqoq", "Okean"},
+        {"Текислик", "Ўрмон", "Қайин ўрмони", "Қоронғи ўрмон", "Чўл", "Саванна",
+            "Жунгла", "Тайга", "Қорли текислик", "Тоғлар", "Ботқоқ", "Океан"},
+        {"Равнина", "Лес", "Берёзовый лес", "Тёмный лес", "Пустыня", "Саванна",
+            "Джунгли", "Тайга", "Снежная равнина", "Горы", "Болото", "Океан"},
+        {"Plains", "Forest", "Birch forest", "Dark forest", "Desert", "Savanna",
+            "Jungle", "Taiga", "Snowy plains", "Mountains", "Swamp", "Ocean"}
+    };
+
+    /** Fog colour of every biome (0xRRGGBB). */
+    public static final int[] BIOME_FOG = {
+        0xC8DFF6, 0xB6D2E8, 0xC4DCEC, 0x9FB2BE, 0xE8D8B0, 0xE0DAB8,
+        0xB8DCC0, 0xAEC6D8, 0xE4EEF6, 0xD8E2EE, 0xB8C8B0, 0xA8C6E4
+    };
+    /** Water colour seen from under water (0xRRGGBB). */
+    public static final int[] BIOME_WATER = {
+        0x123050, 0x123050, 0x123050, 0x102A38, 0x1A4A6A, 0x1A4A6A,
+        0x123A3A, 0x123050, 0x1A3A5A, 0x1A3A5A, 0x203A28, 0x0E2A48
+    };
+    /** Grass and leaf tint of every biome (0xRRGGBB). */
+    public static final int[] BIOME_GRASS = {
+        0x6FA84C, 0x5E9C42, 0x7FB055, 0x466E36, 0xA8A050, 0xA8A050,
+        0x3E9A3A, 0x4E7A48, 0xB8C8C0, 0x6E9A50, 0x4E6E44, 0x6FA84C
+    };
 
     public final long seed;
 
@@ -34,7 +72,6 @@ public final class World {
     private volatile double asyncPX, asyncPZ;
     private volatile int asyncRadius;
     private volatile int asyncPending;
-
 
     /** One 16 x 128 x 16 column of blocks. */
     public static final class Chunk {
@@ -80,17 +117,20 @@ public final class World {
         Chunk c = chunks.get(k);
         if (c != null) return c;
         c = generate(cx, cz);
-        List<int[]> add = pending.remove(k);
+        List<int[]> add;
+        synchronized (pending) { add = pending.remove(k); }
         if (add != null) {
             for (int[] e : add) {
                 int lx = e[0] & 15, lz = e[2] & 15;
                 if (e[1] >= 0 && e[1] < H) c.put(lx, e[1], lz, e[3]);
             }
+            computeTop(c);
         }
-        computeTop(c);
         chunks.put(k, c);
+        cached = c;
         dirty.add(c);
-        // A new chunk can hide border faces of its neighbours: mark them dirty.
+        // A new chunk can hide border faces of its neighbours: mark them dirty
+        // so their meshes are rebuilt without the now-covered faces.
         int[][] nb = {{cx - 1, cz}, {cx + 1, cz}, {cx, cz - 1}, {cx, cz + 1}};
         for (int[] n : nb) {
             Chunk o = chunks.get(key(n[0], n[1]));
@@ -221,8 +261,15 @@ public final class World {
             Chunk c = generate(cx, cz);
             List<int[]> add;
             synchronized (pending) { add = pending.remove(k); }
-            if (add != null) for (int[] e : add) { int lx = e[0] & 15, lz = e[2] & 15; if (e[1] >= 0 && e[1] < H) c.put(lx, e[1], lz, e[3]); }
-            computeTop(c);
+            if (add != null) {
+                for (int[] e : add) {
+                    int lx = e[0] & 15, lz = e[2] & 15;
+                    if (e[1] >= 0 && e[1] < H) c.put(lx, e[1], lz, e[3]);
+                }
+                computeTop(c);
+            }
+            // Keep the finished queue small: the main thread installs it fast.
+            if (asyncDone.size() > 512) continue;
             asyncDone.put(k, c);
         }
     }
@@ -288,10 +335,13 @@ public final class World {
         int limit = keep + 3;
         Iterator<Map.Entry<Long, Chunk>> it = chunks.entrySet().iterator();
         while (it.hasNext()) {
-            Chunk c = it.next().getValue();
+            Map.Entry<Long, Chunk> e = it.next();
+            Long k = e.getKey();
+            Chunk c = e.getValue();
             if (Math.abs(c.cx - pcx) > limit || Math.abs(c.cz - pcz) > limit) {
                 it.remove();
                 dirty.remove(c);
+                if (cached == c) cached = null;
                 asyncQueued.remove(k);
                 asyncDone.remove(k);
             }
@@ -383,15 +433,162 @@ public final class World {
         return false;
     }
 
+    // ------------------------------------------------------------ climates
+
+    /** Smooth blend of a noise value between two edges. */
+    private static double smooth(double a, double b, double v) {
+        if (v <= a) return 0;
+        if (v >= b) return 1;
+        double t = (v - a) / (b - a);
+        return t * t * (3 - 2 * t);
+    }
+
+    private double fbm(double x, double z, long s, int oct) {
+        double sum = 0, amp = 0.5, norm = 0;
+        for (int i = 0; i < oct; i++) {
+            sum += noise(x, z, s + i * 131) * amp;
+            norm += amp;
+            x *= 2.01; z *= 2.03; amp *= 0.5;
+        }
+        return sum / norm;
+    }
+
+    /** Adds contrast so the noise really covers the whole 0..1 range. */
+    private static double spread(double v, double strength) {
+        double t = (v - 0.5) * strength + 0.5;
+        return t < 0 ? 0 : t > 1 ? 1 : t;
+    }
+
+    /** 0..1 heat. Large areas of the same heat. */
+    public double tempAt(int x, int z) {
+        return spread(fbm(x / 420.0, z / 420.0, seed + 11, 2), 2.1);
+    }
+
+    /** 0..1 wetness. */
+    public double moistAt(int x, int z) {
+        return spread(fbm(x / 260.0, z / 260.0, seed + 23, 2), 2.1);
+    }
+
+    /** 0..1 continent: 0 is deep ocean, 1 is inland. */
+    public double contAt(int x, int z) {
+        return spread(fbm(x / 620.0, z / 620.0, seed + 37, 2), 1.9);
+    }
+
+    /** 0..1 mountain mask. */
+    private double mountainAt(int x, int z) {
+        return smooth(0.55, 0.80, spread(fbm(x / 300.0, z / 300.0, seed + 53, 2), 1.7));
+    }
+
+    /** Height of the ground in this column. Pure function: no chunk state. */
+    public int heightAt(int wx, int wz) {
+        double t = tempAt(wx, wz), m = moistAt(wx, wz), cont = contAt(wx, wz);
+        double hill = fbm(wx / 110.0, wz / 72.0, seed + 35, 2);
+        double detail = fbm(wx / 24.0, wz / 24.0, seed + 47, 2);
+        // Land sits above the sea; low wet areas and river beds go below it.
+        double base = 69 + (t - 0.5) * 8 + (m - 0.5) * 5;
+        double amp = 6 + (1 - m) * 7 + t * 4;
+        double h = base + (hill - 0.5) * amp * 2 + (detail - 0.5) * 3;
+
+        // Mountains: a ridge noise gives long sharp chains with snowy peaks.
+        double mt = mountainAt(wx, wz);
+        if (mt > 0) {
+            double ridge = 1.0 - Math.abs(fbm(wx / 180.0, wz / 180.0, seed + 61, 2) * 2 - 1);
+            h += mt * (16 + ridge * 58);
+        }
+
+        // Ocean shelf: land height fades into the sea floor.
+        double inland = smooth(0.28, 0.41, cont);
+        double oceanFloor = SEA - 11 - hill * 11;
+        h = oceanFloor + (h - oceanFloor) * inland;
+
+        // Rivers: a narrow band of the noise is cut down below sea level, so
+        // the water connects to the sea instead of stopping in the land.
+        double river = Math.abs(fbm(wx / 330.0, wz / 330.0, seed + 71, 1) - 0.5);
+        double riverW = 0.016 + 0.012 * inland;
+        if (river < riverW) {
+            double k = river / riverW;
+            double bed = SEA - 6 + k * 7;
+            if (h > bed) h = bed;
+        }
+        int y = (int) Math.round(h);
+        if (y < 6) y = 6;
+        if (y > H - 26) y = H - 26;
+        return y;
+    }
+
+    /** Which biome covers this column. */
+    public int biomeAt(int wx, int wz) {
+        int h = heightAt(wx, wz);
+        double cont = contAt(wx, wz);
+        if (h < SEA - 2 && cont < 0.47) return OCEAN;
+        double t = tempAt(wx, wz), m = moistAt(wx, wz);
+        double mt = mountainAt(wx, wz);
+        if (mt > 0.55 && h > 76) return MOUNTAINS;
+        if (t < 0.24) return SNOWY;
+        if (t < 0.40 && m > 0.40) return TAIGA;
+        if (t > 0.76 && m < 0.34) return DESERT;
+        if (t > 0.66 && m < 0.52) return SAVANNA;
+        if (t > 0.70 && m > 0.66) return JUNGLE;
+        if (m > 0.74 && h <= SEA + 5 && t > 0.35) return SWAMP;
+        if (m > 0.62) return t < 0.58 ? DARK_FOREST : FOREST;
+        if (m > 0.42 && t < 0.62) return BIRCH;
+        if (m > 0.46) return FOREST;
+        return PLAINS;
+    }
+
+    /**
+     * Finds a standable column near (wx, wz): ground at the terrain height
+     * with no tree or plant above it. Returns {x, groundY, z}.
+     */
+    public int[] findSpawn(int wx, int wz) {
+        for (int r = 0; r <= 16; r++) {
+            for (int dz = -r; dz <= r; dz++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    int x = wx + dx, z = wz + dz;
+                    int h = heightAt(x, z);
+                    if (h <= SEA + 1 || h >= H - 24) continue;
+                    if (topSolid(x, z) != h) continue;
+                    return new int[]{x, h, z};
+                }
+            }
+        }
+        return new int[]{wx, Math.max(SEA + 1, heightAt(wx, wz)), wz};
+    }
+
+    /** Fog colour of the biome at a block position. */
+    public int fogAt(int x, int z) {
+        return BIOME_FOG[biomeAt(x, z)];
+    }
+
+    /** Water colour of the biome at a block position. */
+    public int waterAt(int x, int z) {
+        return BIOME_WATER[biomeAt(x, z)];
+    }
+
     // ------------------------------------------------------------ generation
 
-    private String getBiome(double temp, double moist) {
-        if (temp > 0.8 && moist < 0.3) return "desert";
-        if (temp > 0.7 && moist > 0.8) return "forest";
-        if (temp < 0.4 && moist > 0.7) return "taiga";
-        if (moist > 0.8) return "plains";
-        if (temp > 0.75 && moist > 0.6) return "mountains";
-        return "plains";
+    private int surfaceFor(int biome, int h, int y) {
+        if (h <= SEA + 2 && h >= SEA - 4) return Blocks.SAND;    // beach
+        switch (biome) {
+            case DESERT:
+                return Blocks.SAND;
+            case SNOWY:
+                return Blocks.SNOW;
+            case MOUNTAINS:
+                if (y > 92) return Blocks.SNOW;
+                return y >= h ? Blocks.STONE : Blocks.GRASS;
+            case SAVANNA:
+                return Blocks.GRASS_SAVANNA;
+            case JUNGLE:
+                return Blocks.GRASS_JUNGLE;
+            case OCEAN:
+                return h < SEA - 12 ? Blocks.GRAVEL : Blocks.SAND;
+            case SWAMP:
+                return h <= SEA + 2 ? Blocks.DIRT : Blocks.GRASS;
+            default:
+                return Blocks.GRASS;
+        }
     }
 
     private Chunk generate(int cx, int cz) {
@@ -399,126 +596,67 @@ public final class World {
         Random rnd = new Random(seed * 31 + cx * 341873128712L + cz * 132897987541L);
         int baseX = cx * CHUNK, baseZ = cz * CHUNK;
         int[] heights = new int[CHUNK * CHUNK];
-        String[] biomes = new String[CHUNK * CHUNK];
+        int[] biomes = new int[CHUNK * CHUNK];
 
         for (int lz = 0; lz < CHUNK; lz++) {
             for (int lx = 0; lx < CHUNK; lx++) {
                 int wx = baseX + lx, wz = baseZ + lz;
-                double temp = noise(wx / 280.0, wz / 280.0, seed + 11);
-                double moist = noise(wx / 140.0, wz / 140.0, seed + 23);
-                String biome = getBiome(temp, moist);
-                biomes[lz * CHUNK + lx] = biome;
-                double hill = noise(wx / 82.0, wz / 82.0, seed + 35);
-                int baseHeight;
-                double amp = 8;
-                switch (biome) {
-                    case "desert": baseHeight = 44; amp = 10; break;
-                    case "forest": baseHeight = 50; amp = 12; break;
-                    case "taiga": baseHeight = 52; amp = 15; break;
-                    case "mountains": baseHeight = 55; amp = 20; break;
-                    default: baseHeight = 48; break;
-                }
-                int h = baseHeight + (int) Math.round((temp - 0.5) * 6 + (moist - 0.5) * 8
-                        + (hill - 0.5) * amp + (noise(wx / 28.0, wz / 28.0, seed + 47) - 0.5) * 5 + (noise(wx / 10.0, wz / 10.0, seed + 59) - 0.5) * 2);
-                if (h < 8) h = 8;
-                if (h > H - 30) h = H - 30;
-                heights[lz * CHUNK + lx] = h;
+                int i = lz * CHUNK + lx;
+                int h = heightAt(wx, wz);
+                int biome = biomeAt(wx, wz);
+                heights[i] = h;
+                biomes[i] = biome;
+                int soil = 3 + (int) (hash(wx, wz, seed + 3) * 2);
                 for (int y = 0; y <= h; y++) {
-                    int id = Blocks.AIR;
-                    boolean isBeach = h <= SEA + 2 && y >= h - 2;
-                    switch (biome) {
-                        case "desert":
-                            if (y == 0) id = Blocks.BEDROCK;
-                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
-                            else if (y < h - 4) id = Blocks.STONE;
-                            else if (y < h - 2) id = Blocks.SAND;
-                            else id = Blocks.SAND;
-                            break;
-                        case "forest":
-                            if (y == 0) id = Blocks.BEDROCK;
-                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
-                            else if (y < h - 6) id = Blocks.STONE;
-                            else if (y < h - 4) id = Blocks.DIRT;
-                            else id = Blocks.GRASS;
-                            break;
-                        case "taiga":
-                            if (y == 0) id = Blocks.BEDROCK;
-                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
-                            else if (y < h - 6) id = Blocks.STONE;
-                            else if (y < h - 4) id = Blocks.DIRT;
-                            else id = Blocks.GRASS;
-                            break;
-                        case "mountains":
-                            if (y == 0) id = Blocks.BEDROCK;
-                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
-                            else if (y < h - 6) id = Blocks.STONE;
-                            else if (y < h - 4) id = Blocks.DIRT;
-                            else id = Blocks.GRASS;
-                            break;
-                        default: // plains
-                            if (y == 0) id = Blocks.BEDROCK;
-                            else if (y < 3 && rnd.nextInt(4) != 0) id = Blocks.BEDROCK;
-                            else if (y < h - 4) id = Blocks.STONE;
-                            else if (y < h) id = Blocks.DIRT;
-                            else id = Blocks.GRASS;
+                    int id;
+                    if (y == 0) {
+                        id = Blocks.BEDROCK;
+                    } else if (y < 3 && hash3(wx, y, wz, seed + 5) < 0.75) {
+                        id = Blocks.BEDROCK;
+                    } else if (y >= h) {
+                        id = surfaceFor(biome, h, y);
+                    } else if (y >= h - soil) {
+                        int s = surfaceFor(biome, h, y);
+                        id = s == Blocks.SAND || s == Blocks.SNOW ? s : Blocks.DIRT;
+                    } else {
+                        id = Blocks.STONE;
                     }
                     c.put(lx, y, lz, id);
                 }
                 for (int y = h + 1; y <= SEA; y++) c.put(lx, y, lz, Blocks.WATER);
-                c.top[lz * CHUNK + lx] = Math.max(h, SEA);
+                c.top[i] = Math.max(h, SEA);
             }
         }
 
-        // Place biome-specific trees
-        for (int lz = 0; lz < CHUNK; lz++) {
-            for (int lx = 0; lx < CHUNK; lx++) {
-                String biome = biomes[lz * CHUNK + lx];
-                int h = heights[lz * CHUNK + lx];
-                if (biome == "forest" || biome == "taiga") {
-                    if (h > SEA + 1 && h >= H - 24) {
-                        int id = c.at(lx, h, lz);
-                        if (id == Blocks.GRASS && hash(lx, lz, seed + 331) < 0.02) tree(c, lx, h + 1, lz, baseX, baseZ);
-                    }
-                } else if (biome == "desert") {
-                    if (h > SEA + 1 && h >= H - 24) {
-                        int id = c.at(lx, h, lz);
-                        if (id == Blocks.SAND && hash(lx, lz, seed + 337) < 0.004) cactus(c, lx, h + 1, lz);
-                    }
-                }
-            }
-        }
-
-        caves(c, baseX, baseZ);
+        caves(c, baseX, baseZ, heights);
         ores(c, rnd, baseX, baseZ);
-        int village = villageHash(cx, cz);
-        boolean madeVillage = false;
-        if (village == 1 && flat(heights)) madeVillage = village(c, baseX, baseZ, heights);
-        // Trees placed above
-        trees(c, rnd, baseX, baseZ, village == 1 || madeVillage);
+        decorate(c, heights, biomes, baseX, baseZ);
         computeTop(c);
         return c;
     }
 
-    private static boolean flat(int[] heights) {
-        int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
-        for (int h : heights) {
-            if (h < min) min = h;
-            if (h > max) max = h;
-        }
-        return max - min <= 4;
-    }
-
-    private void caves(Chunk c, int baseX, int baseZ) {
+    private void caves(Chunk c, int baseX, int baseZ, int[] heights) {
         for (int lz = 0; lz < CHUNK; lz++) {
             for (int lx = 0; lx < CHUNK; lx++) {
                 int wx = baseX + lx, wz = baseZ + lz;
-                int top = Math.min(c.top[lz * CHUNK + lx] - 4, SEA - 3);
-                for (int y = 4; y < top; y++) {
+                int h = heights[lz * CHUNK + lx];
+                // Keep 6 blocks of rock under the sea floor: caves never leak water.
+                int top = Math.min(h - 6, SEA - 5);
+                // Two noise fields of a worm cave are enough; sampling every
+                // second block halves the cost and keeps caves connected.
+                for (int y = 4; y < top; y += 2) {
                     if (c.at(lx, y, lz) != Blocks.STONE) continue;
-                    double n1 = noise3(wx / 34.0, y / 20.0, wz / 34.0, seed + 71);
-                    double n2 = noise3(wx / 30.0, y / 17.0, wz / 30.0, seed + 83);
-                    if (Math.abs(n1 - 0.5) < 0.055 && Math.abs(n2 - 0.5) < 0.075) {
+                    double n1 = noise3(wx / 42.0, y / 28.0, wz / 42.0, seed + 83);
+                    double n2 = noise3(wx / 36.0, y / 24.0, wz / 36.0, seed + 97);
+                    double worm = Math.abs(n1 - 0.5) + Math.abs(n2 - 0.5);
+                    boolean carve = worm < 0.055;
+                    if (!carve && y < 28) {
+                        // Deep, wide caverns.
+                        carve = noise3(wx / 64.0, y / 34.0, wz / 64.0, seed + 113) > 0.745;
+                    }
+                    if (carve) {
                         c.put(lx, y, lz, Blocks.AIR);
+                        if (y + 1 < top) c.put(lx, y + 1, lz, Blocks.AIR);
                     }
                 }
             }
@@ -526,15 +664,16 @@ public final class World {
     }
 
     private void ores(Chunk c, Random rnd, int baseX, int baseZ) {
-        vein(c, rnd, Blocks.COAL, 40, 7, 6, 52, baseX, baseZ);
-        vein(c, rnd, Blocks.IRON, 26, 5, 5, 46, baseX, baseZ);
-        vein(c, rnd, Blocks.GOLD, 9, 4, 3, 32, baseX, baseZ);
-        vein(c, rnd, Blocks.DIAMOND, 4, 3, 2, 18, baseX, baseZ);
-        vein(c, rnd, Blocks.GRAVEL, 10, 6, 4, 54, baseX, baseZ);
+        // Deeper ores are rarer and their bands do not overlap much.
+        vein(c, rnd, Blocks.COAL, 16, 8, 8, 62);
+        vein(c, rnd, Blocks.COPPER, 10, 6, 6, 50);
+        vein(c, rnd, Blocks.IRON, 12, 5, 5, 44);
+        vein(c, rnd, Blocks.GOLD, 5, 4, 3, 28);
+        vein(c, rnd, Blocks.DIAMOND, 3, 3, 2, 15);
+        vein(c, rnd, Blocks.GRAVEL, 7, 7, 6, 56);
     }
 
-    private void vein(Chunk c, Random rnd, int block, int count, int size, int minY, int maxY,
-                      int baseX, int baseZ) {
+    private void vein(Chunk c, Random rnd, int block, int count, int size, int minY, int maxY) {
         for (int i = 0; i < count; i++) {
             int lx = rnd.nextInt(CHUNK), lz = rnd.nextInt(CHUNK);
             int cy = minY + rnd.nextInt(Math.max(1, maxY - minY));
@@ -548,133 +687,205 @@ public final class World {
         }
     }
 
-    /** 1 when a chunk holds a village. The spawn area stays open. */
-    private int villageHash(int cx, int cz) {
-        if (Math.abs(cx) <= 1 && Math.abs(cz) <= 1) return 0;
-        return hash(cx, cz, seed + 911) < 0.035 ? 1 : 0;
-    }
-
-    private boolean village(Chunk c, int baseX, int baseZ, int[] heights) {
-        int ground = heights[8 * CHUNK + 8];
-        if (ground < SEA + 2) return false;
-        // a small house: 7 x 5 planks, glass windows, brick roof
-        int x0 = 4, z0 = 4, w = 7, d = 5;
-        for (int lz = z0; lz < z0 + d; lz++) {
-            for (int lx = x0; lx < x0 + w; lx++) {
-                int h = heights[lz * CHUNK + lx];
-                for (int y = h + 1; y <= h + 4; y++) c.put(lx, y, lz, Blocks.AIR);
-                if (h < ground) {
-                    for (int y = h + 1; y <= ground; y++) c.put(lx, y, lz, Blocks.DIRT);
-                }
-            }
-        }
-        for (int y = ground + 1; y <= ground + 3; y++) {
-            for (int lz = z0; lz < z0 + d; lz++) {
-                for (int lx = x0; lx < x0 + w; lx++) {
-                    boolean edge = lx == x0 || lx == x0 + w - 1 || lz == z0 || lz == z0 + d - 1;
-                    if (!edge) continue;
-                    boolean corner = (lx == x0 || lx == x0 + w - 1) && (lz == z0 || lz == z0 + d - 1);
-                    boolean window = !corner && y == ground + 2 && ((lx + lz) % 3 == 0);
-                    int id = corner ? Blocks.LOG : window ? Blocks.GLASS : Blocks.PLANKS;
-                    c.put(lx, y, lz, id);
-                }
-            }
-        }
-        for (int lz = z0 - 1; lz <= z0 + d; lz++) {
-            for (int lx = x0 - 1; lx <= x0 + w; lx++) {
-                c.put(lx, ground + 4, lz, Blocks.BRICK);
-            }
-        }
-        c.put(x0 + 3, ground + 1, z0 + d - 1, Blocks.AIR);
-        c.put(x0 + 3, ground + 2, z0 + d - 1, Blocks.AIR);
-        // a road through the chunk
-        for (int lx = 0; lx < CHUNK; lx++) {
-            int h = heights[(8) * CHUNK + lx];
-            for (int lz = 7; lz <= 8; lz++) {
-                c.put(lx, h, lz, Blocks.GRAVEL);
-                c.put(lx, h + 1, lz, Blocks.AIR);
-            }
-        }
-        // a lit torch by the door
-        c.put(x0 + 2, ground + 2, z0 + d - 1, Blocks.TORCH);
-        return true;
-    }
-
-    private void trees(Chunk c, Random rnd, int baseX, int baseZ, boolean skip) {
-        if (skip) return;
+    private void decorate(Chunk c, int[] heights, int[] biomes, int baseX, int baseZ) {
         for (int lz = 0; lz < CHUNK; lz++) {
             for (int lx = 0; lx < CHUNK; lx++) {
-                int h = c.top[lz * CHUNK + lx];
-                if (h <= SEA + 1 || h >= H - 24) continue;
-                if (h + 8 >= H) continue;
-                int id = c.at(lx, h, lz);
+                int i = lz * CHUNK + lx;
+                int h = heights[i];
+                int biome = biomes[i];
+                if (h <= SEA || h >= H - 30) continue;
                 int wx = baseX + lx, wz = baseZ + lz;
-                double forest = noise(wx / 92.0, wz / 92.0, seed + 137);
-                if (id == Blocks.GRASS) {
-                    double p = forest > 0.58 ? 0.022 : 0.004;
-                    if (hash(wx, wz, seed + 331) < p) tree(c, lx, h + 1, lz, wx, wz);
-                } else if (id == Blocks.SAND && hash(wx, wz, seed + 337) < 0.004) {
-                    cactus(c, lx, h + 1, lz);
+                int ground = c.at(lx, h, lz);
+                double r = hash(wx, wz, seed + 331);
+                switch (biome) {
+                    case FOREST:
+                        if (r < 0.030 && isGrass(ground)) oak(c, wx, h + 1, wz, 4, 6, false);
+                        break;
+                    case BIRCH:
+                        if (r < 0.022 && isGrass(ground)) birch(c, wx, h + 1, wz);
+                        break;
+                    case DARK_FOREST:
+                        if (r < 0.026 && isGrass(ground)) oak(c, wx, h + 1, wz, 5, 7, true);
+                        break;
+                    case JUNGLE:
+                        if (r < 0.035 && isGrass(ground)) jungle(c, wx, h + 1, wz);
+                        break;
+                    case TAIGA:
+                        if (r < 0.030 && isGrass(ground)) spruce(c, wx, h + 1, wz);
+                        break;
+                    case SNOWY:
+                        if (r < 0.009) spruce(c, wx, h + 1, wz);
+                        break;
+                    case SWAMP:
+                        if (r < 0.014) swampTree(c, wx, h + 1, wz);
+                        break;
+                    case SAVANNA:
+                        if (r < 0.014 && isGrass(ground)) acacia(c, wx, h + 1, wz);
+                        break;
+                    case DESERT:
+                        if (r < 0.006 && ground == Blocks.SAND) cactus(c, lx, h + 1, lz, wx, wz);
+                        break;
+                    case PLAINS:
+                        if (r < 0.004 && isGrass(ground)) oak(c, wx, h + 1, wz, 4, 5, false);
+                        break;
+                    case MOUNTAINS:
+                        if (r < 0.004 && ground == Blocks.GRASS) oak(c, wx, h + 1, wz, 4, 5, false);
+                        break;
+                    default:
+                        break;
                 }
             }
         }
     }
 
-    private void tree(Chunk c, int lx, int baseY, int lz, int wx, int wz) {
-        int th = 4 + (int) (hash(wx, wz, seed + 401) * 3);
-        for (int i = 0; i < th; i++) put(c, wx, baseY + i, wz, Blocks.LOG);
-        int top = baseY + th - 1;
+    private static boolean isGrass(int id) {
+        return id == Blocks.GRASS || id == Blocks.GRASS_JUNGLE || id == Blocks.GRASS_SAVANNA;
+    }
+
+    /** Round oak or dark oak crown. */
+    private void oak(Chunk c, int wx, int wy, int wz, int minH, int maxH, boolean dark) {
+        int th = minH + (int) (hash(wx, wz, seed + 401) * (maxH - minH + 1));
+        int log = Blocks.LOG;
+        int leaf = Blocks.LEAVES;
+        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, log);
+        int top = wy + th - 1;
+        int wide = dark ? 3 : 2;
+        for (int dy = -wide; dy <= 1; dy++) {
+            int rad = dy <= -wide + 1 ? wide : 1;
+            for (int dz = -rad; dz <= rad; dz++) {
+                for (int dx = -rad; dx <= rad; dx++) {
+                    if (dx == 0 && dz == 0 && dy <= 0) continue;
+                    if (dy >= 0 && Math.abs(dx) == rad && Math.abs(dz) == rad) continue;
+                    if (dark && dy == 1 && Math.abs(dx) + Math.abs(dz) > 1) continue;
+                    put(c, wx + dx, top + dy, wz + dz, leaf);
+                }
+            }
+        }
+    }
+
+    private void birch(Chunk c, int wx, int wy, int wz) {
+        int th = 5 + (int) (hash(wx, wz, seed + 409) * 3);
+        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, Blocks.BIRCH_LOG);
+        int top = wy + th - 1;
         for (int dy = -2; dy <= 1; dy++) {
             int rad = dy <= -1 ? 2 : 1;
             for (int dz = -rad; dz <= rad; dz++) {
                 for (int dx = -rad; dx <= rad; dx++) {
                     if (dx == 0 && dz == 0 && dy <= 0) continue;
-                    if (dy >= 0 && Math.abs(dx) == rad && Math.abs(dz) == rad) continue;
+                    put(c, wx + dx, top + dy, wz + dz, Blocks.BIRCH_LEAVES);
+                }
+            }
+        }
+    }
+
+    /** Tall cone-shaped spruce, the taiga and snowy tree. */
+    private void spruce(Chunk c, int wx, int wy, int wz) {
+        int th = 7 + (int) (hash(wx, wz, seed + 419) * 4);
+        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, Blocks.SPRUCE_LOG);
+        for (int i = 2; i < th; i++) {
+            int rad = i % 3 == 0 ? 2 : 1;
+            if (i > th - 3) rad = 0;
+            for (int dz = -rad; dz <= rad; dz++) {
+                for (int dx = -rad; dx <= rad; dx++) {
+                    if (dx == 0 && dz == 0) continue;
+                    put(c, wx + dx, wy + i, wz + dz, Blocks.SPRUCE_LEAVES);
+                }
+            }
+        }
+        put(c, wx, wy + th, wz, Blocks.SPRUCE_LEAVES);
+    }
+
+    /** Very tall jungle tree with a wide crown. */
+    private void jungle(Chunk c, int wx, int wy, int wz) {
+        int th = 9 + (int) (hash(wx, wz, seed + 431) * 4);
+        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, Blocks.LOG);
+        int top = wy + th - 1;
+        for (int dy = -2; dy <= 1; dy++) {
+            int rad = dy <= -1 ? 3 : 2;
+            for (int dz = -rad; dz <= rad; dz++) {
+                for (int dx = -rad; dx <= rad; dx++) {
+                    if (dx * dx + dz * dz > rad * rad + 1) continue;
+                    if (dx == 0 && dz == 0 && dy <= 0) continue;
                     put(c, wx + dx, top + dy, wz + dz, Blocks.LEAVES);
                 }
             }
         }
+        put(c, wx + 1, top + 2, wz, Blocks.LEAVES);
+        put(c, wx, top + 2, wz + 1, Blocks.LEAVES);
     }
 
-    private void cactus(Chunk c, int lx, int baseY, int lz) {
-        int th = 2 + (int) (hash(lx, lz, seed + 419) * 3);
-        for (int i = 0; i < th; i++) c.put(lx, baseY + i, lz, Blocks.CACTUS);
-    }
-
-    /** Writes a block, or keeps it for the neighbour chunk that is not loaded yet. */
-    private void put(Chunk c, int wx, int wy, int wz, int id) {
-        if (wy < 0 || wy >= H) return;
-        int cx = wx >> 4, cz = wz >> 4;
-        if (cx == c.cx && cz == c.cz) {
-            c.put(wx & 15, wy, wz & 15, id);
-        } else if (blocksOverwrite(wx, wy, wz)) {
-            synchronized (pending) {
-                List<int[]> list = pending.get(key(cx, cz));
-                if (list == null) {
-                    list = new ArrayList<>();
-                    pending.put(key(cx, cz), list);
-                }
-                if (list.size() < 6000) list.add(new int[]{wx, wy, wz, id});
+    /** Acacia: short trunk, flat wide crown. */
+    private void acacia(Chunk c, int wx, int wy, int wz) {
+        int th = 3 + (int) (hash(wx, wz, seed + 443) * 2);
+        put(c, wx, wy, wz, Blocks.LOG);
+        put(c, wx + 1, wy + 1, wz, Blocks.LOG);
+        put(c, wx + 1, wy + 2, wz, Blocks.LOG);
+        for (int dz = -2; dz <= 2; dz++) {
+            for (int dx = -1; dx <= 3; dx++) {
+                if (Math.abs(dx - 1) + Math.abs(dz) > 2) continue;
+                put(c, wx + dx, wy + th, wz + dz, Blocks.LEAVES);
+                if (Math.abs(dx - 1) + Math.abs(dz) < 2) put(c, wx + dx, wy + th + 1, wz + dz, Blocks.LEAVES);
             }
         }
     }
 
-    /** Leaves only fill air in a chunk that does not exist yet. */
-    private boolean blocksOverwrite(int x, int y, int z) {
-        Chunk c = chunks.get(key(x >> 4, z >> 4));
-        return c == null || c.at(x & 15, y, z & 15) == Blocks.AIR;
+    /** Low swamp tree with a wide flat crown. */
+    private void swampTree(Chunk c, int wx, int wy, int wz) {
+        int th = 3 + (int) (hash(wx, wz, seed + 457) * 2);
+        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, Blocks.LOG);
+        int top = wy + th - 1;
+        for (int dz = -3; dz <= 3; dz++) {
+            for (int dx = -3; dx <= 3; dx++) {
+                if (dx * dx + dz * dz > 10) continue;
+                put(c, wx + dx, top, wz + dz, Blocks.LEAVES);
+                if (Math.abs(dx) + Math.abs(dz) < 3) put(c, wx + dx, top + 1, wz + dz, Blocks.LEAVES);
+            }
+        }
+    }
+
+    private void cactus(Chunk c, int lx, int baseY, int lz, int wx, int wz) {
+        int th = 2 + (int) (hash(wx, wz, seed + 419) * 3);
+        for (int i = 0; i < th; i++) c.put(lx, baseY + i, lz, Blocks.CACTUS);
+    }
+
+    /**
+     * Writes a block. A block that belongs to another chunk goes into that
+     * chunk when it is loaded, or waits in {@code pending} for it.
+     */
+    private void put(Chunk c, int wx, int wy, int wz, int id) {
+        if (wy < 0 || wy >= H) return;
+        int cx = wx >> 4, cz = wz >> 4;
+        if (cx == c.cx && cz == c.cz) {
+            if (c.at(wx & 15, wy, wz & 15) == Blocks.AIR) c.put(wx & 15, wy, wz & 15, id);
+            return;
+        }
+        long k = key(cx, cz);
+        Chunk other = chunks.get(k);
+        if (other != null) {
+            int lx = wx & 15, lz = wz & 15;
+            if (other.at(lx, wy, lz) == Blocks.AIR) other.put(lx, wy, lz, id);
+            return;
+        }
+        synchronized (pending) {
+            List<int[]> list = pending.get(k);
+            if (list == null) {
+                list = new ArrayList<>();
+                pending.put(k, list);
+            }
+            if (list.size() < 6000) list.add(new int[]{wx, wy, wz, id});
+        }
     }
 
     // ---------------------------------------------------------------- noise
 
-    private static double hash(int x, int z, long s) {
+    static double hash(int x, int z, long s) {
         long h = x * 374761393L + z * 668265263L + s * 1442695040888963407L;
         h = (h ^ (h >>> 13)) * 1274126177L;
         h ^= h >>> 16;
         return (h & 0xFFFFFF) / 16777215.0;
     }
 
-    private static double hash3(int x, int y, int z, long s) {
+    static double hash3(int x, int y, int z, long s) {
         long h = x * 374761393L + y * 668265263L + z * 1274126177L + s * 1442695040888963407L;
         h = (h ^ (h >>> 13)) * 1274126177L;
         h ^= h >>> 16;

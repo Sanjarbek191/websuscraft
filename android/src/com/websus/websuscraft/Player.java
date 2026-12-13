@@ -12,7 +12,6 @@ public final class Player {
     public double yaw = -Math.PI / 2, pitch = 0;
     public double vy;
     public boolean onGround, sneaking, inWater, flying;
-    public int selectedBlock = -1;
 
     public double eyeY() {
         return y + (sneaking ? EYE - 0.25 : EYE);

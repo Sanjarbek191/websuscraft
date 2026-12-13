@@ -51,9 +51,10 @@ public final class Shot {
         Game survival = new Game();
         survival.mode = Game.SURVIVAL;
         survival.newWorld(20251210L);
+        loadAround(survival, 10);
         survival.state = Game.PLAY;
-        survival.player.yaw = -1.15;
-        survival.player.pitch = -0.06;
+        survival.player.yaw = 0.65;
+        survival.player.pitch = -0.28;
         survival.health = 16;
         survival.hunger = 15;
         survival.addShotChat();
@@ -63,6 +64,7 @@ public final class Shot {
         Game night = new Game();
         night.mode = Game.SURVIVAL;
         night.newWorld(20251210L);
+        loadAround(night, 8);
         night.state = Game.PLAY;
         night.dayTime = 0.0;
         night.brightness = 0.2;
@@ -73,12 +75,13 @@ public final class Shot {
         Game creative = new Game();
         creative.mode = Game.CREATIVE;
         creative.newWorld(20251210L);
+        loadAround(creative, 10);
         creative.state = Game.PLAY;
         creative.dayTime = 0.62;
         creative.player.yaw = -2.0;
-        creative.player.pitch = -0.15;
+        creative.player.pitch = -0.55;
         creative.flying = true;
-        creative.player.y = creative.player.y + 26;
+        creative.player.y = creative.player.y + 22;
         creative.qualityLevel = qualityLevel;
         save(creative, new File(out, "creative.png"));
 
@@ -95,6 +98,14 @@ public final class Shot {
 
         Lang.current = Lang.LOTIN;
         System.out.println("rasmlar tayyor: " + out.getAbsolutePath());
+    }
+
+    /** Loads the chunks around the player so a still frame shows the land. */
+    private static void loadAround(Game g, int radius) {
+        while (g.world.ensureAround(g.player.x, g.player.z, radius, 256) > 0) {
+            // keep loading until the ring is full
+        }
+        g.world.buildVis(100000);
     }
 
     private static void setIntroTime(Game g, double t) {

@@ -541,43 +541,42 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         world.buildVis(64);
     }
 
+    /**
+     * Picks dry land for the player from the terrain function itself, so the
+     * search does not generate a lot of chunks. Then the chunks near the
+     * chosen point are loaded.
+     */
     private void spawnPlayer() {
         int bx = 0, bz = 0, best = -1;
-        for (int r = 0; r < 90 && best < 0; r++) {
-            for (int dz = -r; dz <= r && best < 0; dz++) {
-                for (int dx = -r; dx <= r; dx++) {
+        for (int r = 0; r <= 600 && best < 0; r += 4) {
+            for (int dz = -r; dz <= r && best < 0; dz += 2) {
+                for (int dx = -r; dx <= r; dx += 2) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                    int x = dx, z = dz;
-                    world.chunk(x >> 4, z >> 4);
-                    int t = world.topSolid(x, z);
-                    if (t <= World.SEA) continue;
-                    int id = world.get(x, t, z);
-                    if (id != Blocks.GRASS) continue;
-                    if (world.solid(x, t + 1, z) || world.solid(x, t + 2, z)) continue;
-                    bx = x;
-                    bz = z;
-                    best = t;
+                    int h = world.heightAt(dx, dz);
+                    if (h <= World.SEA + 4 || h >= World.H - 20) continue;
+                    // Stay away from the coast so the player starts on land.
+                    if (world.heightAt(dx + 24, dz) <= World.SEA + 2) continue;
+                    if (world.heightAt(dx - 24, dz) <= World.SEA + 2) continue;
+                    if (world.heightAt(dx, dz + 24) <= World.SEA + 2) continue;
+                    if (world.heightAt(dx, dz - 24) <= World.SEA + 2) continue;
+                    if (world.biomeAt(dx, dz) == World.OCEAN) continue;
+                    bx = dx;
+                    bz = dz;
+                    best = h;
                     break;
                 }
             }
         }
         if (best < 0) {
-            for (int r = 0; r < 90 && best < 0; r++) {
-                for (int dz = -r; dz <= r && best < 0; dz++) {
-                    for (int dx = -r; dx <= r; dx++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                        world.chunk(dx >> 4, dz >> 4);
-                        int t = world.topSolid(dx, dz);
-                        if (t <= World.SEA) continue;
-                        bx = dx;
-                        bz = dz;
-                        best = t;
-                        break;
-                    }
-                }
-            }
+            bx = 0;
+            bz = 0;
+            best = Math.max(World.SEA + 1, world.heightAt(0, 0));
         }
-        if (best < 0) best = 64;
+        // Do not start inside a tree: find a clear column near the spot.
+        int[] sp = world.findSpawn(bx, bz);
+        bx = sp[0];
+        best = sp[1];
+        bz = sp[2];
         player.x = bx + 0.5;
         player.z = bz + 0.5;
         player.y = best + 1.0;

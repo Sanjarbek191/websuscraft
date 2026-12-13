@@ -2,30 +2,42 @@ package com.websus.websuscraft;
 
 import java.util.Random;
 
-/** Block ids, their Uzbek names, breaking times and 32x32 smooth, soft textures drawn in code. */
+/** Block ids, their names in four languages, breaking times and 32x32 soft textures drawn in code. */
 public final class Blocks {
     public static final int AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4,
             PLANKS = 5, LOG = 6, LEAVES = 7, SAND = 8, BRICK = 9, BEDROCK = 10, WATER = 11,
             COAL = 12, IRON = 13, GOLD = 14, DIAMOND = 15, GLASS = 16, CACTUS = 17, GRAVEL = 18,
-            TORCH = 19;
-    public static final int COUNT = 20;
+            TORCH = 19, COPPER = 20, SNOW = 21, GRASS_JUNGLE = 22, GRASS_SAVANNA = 23,
+            BIRCH_LOG = 24, BIRCH_LEAVES = 25, SPRUCE_LOG = 26, SPRUCE_LEAVES = 27;
+    public static final int COUNT = 28;
 
     public static final String[] NAME = {
         "Havo", "O'tli blok", "Tuproq", "Tosh", "Xarsang tosh", "Yog'och taxta",
         "Yog'och", "Barglar", "Qum", "G'isht", "Asos tosh", "Suv",
         "Ko'mir rudasi", "Temir rudasi", "Oltin rudasi", "Olmos rudasi",
-        "Shisha", "Kaktus", "Shag'al", "Mash'al"
+        "Shisha", "Kaktus", "Shag'al", "Mash'al", "Mis rudasi", "Qor",
+        "Jungla o'ti", "Savanna o'ti", "Qayin yog'ochi", "Qayin barglari",
+        "Qoraqarag'ay yog'ochi", "Qoraqarag'ay barglari"
     };
 
-    /** Block names in the four game languages, indexed like {@link #NAME}. */
+    /** Block names indexed like {@link #NAME}: Latin Uzbek, Cyrillic Uzbek, Russian, English. */
     public static final String[][] NAME_LANG = {
         NAME,
         {"", "Ўтли блок", "Тупроқ", "Тош", "Харсанг тош", "Ёғоч тахта", "Ёғоч", "Барглар",
             "Қум", "Ғишт", "Асос тош", "Сув", "Кўмир рудаси", "Темир рудаси", "Олтин рудаси",
-            "Олмос рудаси", "Шиша", "Кактус", "Шағал", "Машъал"},
+            "Олмос рудаси", "Шиша", "Кактус", "Шағал", "Машъал", "Мис рудаси", "Қор",
+            "Жунгла ўти", "Саванна ўти", "Қайин ёғочи", "Қайин барглари",
+            "Қорақарағай ёғочи", "Қорақарағай барглари"},
+        {"", "Блок травы", "Земля", "Камень", "Булыжник", "Доски", "Бревно", "Листва",
+            "Песок", "Кирпич", "Коренная порода", "Вода", "Угольная руда", "Железная руда",
+            "Золотая руда", "Алмазная руда", "Стекло", "Кактус", "Гравий", "Факел",
+            "Медная руда", "Снег", "Трава джунглей", "Трава саванны", "Берёза",
+            "Берёзовая листва", "Ель", "Еловая листва"},
         {"", "Grass block", "Dirt", "Stone", "Cobblestone", "Oak planks", "Log", "Leaves",
             "Sand", "Bricks", "Bedrock", "Water", "Coal ore", "Iron ore", "Gold ore",
-            "Diamond ore", "Glass", "Cactus", "Gravel", "Torch"}
+            "Diamond ore", "Glass", "Cactus", "Gravel", "Torch", "Copper ore", "Snow",
+            "Jungle grass", "Savanna grass", "Birch log", "Birch leaves",
+            "Spruce log", "Spruce leaves"}
     };
 
     /** Seconds to break a block by hand. */
@@ -58,6 +70,14 @@ public final class Blocks {
         HARD[CACTUS] = 0.4;
         HARD[GRAVEL] = 0.6;
         HARD[TORCH] = 0.05;
+        HARD[COPPER] = 2.2;
+        HARD[SNOW] = 0.3;
+        HARD[GRASS_JUNGLE] = 0.55;
+        HARD[GRASS_SAVANNA] = 0.55;
+        HARD[BIRCH_LOG] = 1.1;
+        HARD[BIRCH_LEAVES] = 0.2;
+        HARD[SPRUCE_LOG] = 1.3;
+        HARD[SPRUCE_LEAVES] = 0.2;
         build();
     }
 
@@ -65,13 +85,18 @@ public final class Blocks {
         return id != AIR && id != WATER && id != TORCH;
     }
 
+    /** Leaves of any tree, used by the rendering passes. */
+    public static boolean leaves(int id) {
+        return id == LEAVES || id == BIRCH_LEAVES || id == SPRUCE_LEAVES;
+    }
+
     public static boolean opaque(int id) {
-        return id != AIR && id != WATER && id != TORCH && id != GLASS && id != LEAVES;
+        return id != AIR && id != WATER && id != TORCH && id != GLASS && !leaves(id);
     }
 
     /** Blocks drawn in the transparent pass, after the opaque world. */
     public static boolean transparent(int id) {
-        return id == WATER || id == GLASS || id == LEAVES;
+        return id == WATER || id == GLASS || leaves(id);
     }
 
     public static int col(int r, int g, int b) {
@@ -99,23 +124,32 @@ public final class Blocks {
     }
 
     // One 3x3 box blur pass. Wraps around the edges so a texture stays
-    // tileable and has no hard line where it repeats.
+    // tileable and has no hard line where it repeats. The alpha channel is
+    // kept: see-through pixels of leaves and glass stay see-through.
     private static int[] blurOnce(int[] src) {
         int[] dst = new int[TEX_SIZE * TEX_SIZE];
         for (int y = 0; y < TEX_SIZE; y++) {
             for (int x = 0; x < TEX_SIZE; x++) {
-                int sr = 0, sg = 0, sb = 0;
+                int sr = 0, sg = 0, sb = 0, sa = 0, opaque = 0;
                 for (int dy = -1; dy <= 1; dy++) {
                     int ny = ((y + dy) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
                     for (int dx = -1; dx <= 1; dx++) {
                         int nx = ((x + dx) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
                         int c = src[texIdx(ny, nx)];
+                        sa += (c >>> 24) & 255;
+                        if ((c >>> 24) == 0) continue;
+                        opaque++;
                         sr += (c >> 16) & 255;
                         sg += (c >> 8) & 255;
-                        sb += (c >>> 24) == 0 ? 0 : c & 255;
+                        sb += c & 255;
                     }
                 }
-                dst[texIdx(y, x)] = col(sr / 9, sg / 9, sb / 9);
+                int a = sa / 9;
+                if (opaque == 0) {
+                    dst[texIdx(y, x)] = 0;
+                } else {
+                    dst[texIdx(y, x)] = colA(sr / opaque, sg / opaque, sb / opaque, a);
+                }
             }
         }
         return dst;
@@ -128,15 +162,19 @@ public final class Blocks {
 
     private static void build() {
         Random r = new Random(7);
-        TOP[GRASS] = grassTop(r);
-        SIDE[GRASS] = grassSide(new Random(71));
+        TOP[GRASS] = grassTop(new Random(11), 88, 132, 56);
+        SIDE[GRASS] = grassSide(new Random(71), 88, 128, 55);
+        TOP[GRASS_JUNGLE] = grassTop(new Random(12), 58, 154, 44);
+        SIDE[GRASS_JUNGLE] = grassSide(new Random(72), 58, 148, 44);
+        TOP[GRASS_SAVANNA] = grassTop(new Random(13), 152, 158, 74);
+        SIDE[GRASS_SAVANNA] = grassSide(new Random(73), 148, 152, 72);
         TOP[DIRT] = SIDE[DIRT] = dirt(r);
         TOP[STONE] = SIDE[STONE] = stone(new Random(3));
         TOP[COBBLE] = SIDE[COBBLE] = cobble(r);
         TOP[PLANKS] = SIDE[PLANKS] = planks(r);
-        SIDE[LOG] = logSide(r);
-        TOP[LOG] = logTop(r);
-        TOP[LEAVES] = SIDE[LEAVES] = leaves(r);
+        SIDE[LOG] = logSide(new Random(4), 96, 76, 48);
+        TOP[LOG] = logTop(r, 176, 148, 108);
+        TOP[LEAVES] = SIDE[LEAVES] = leaves(new Random(5), 48, 108, 40);
         TOP[SAND] = SIDE[SAND] = sand(r);
         TOP[BRICK] = SIDE[BRICK] = brick(r);
         TOP[BEDROCK] = SIDE[BEDROCK] = bedrock(r);
@@ -149,32 +187,43 @@ public final class Blocks {
         TOP[CACTUS] = SIDE[CACTUS] = cactus(new Random(26));
         TOP[GRAVEL] = SIDE[GRAVEL] = gravel(new Random(27));
         TOP[TORCH] = SIDE[TORCH] = torch(new Random(28));
-        TOP[STONE] = SIDE[STONE];
+        TOP[COPPER] = SIDE[COPPER] = ore(new Random(29), 214, 122, 84);
+        TOP[SNOW] = SIDE[SNOW] = snow(new Random(30));
+        SIDE[BIRCH_LOG] = birchLog(new Random(31));
+        TOP[BIRCH_LOG] = logTop(r, 222, 208, 180);
+        TOP[BIRCH_LEAVES] = SIDE[BIRCH_LEAVES] = leaves(new Random(32), 96, 148, 58);
+        SIDE[SPRUCE_LOG] = logSide(new Random(33), 72, 52, 34);
+        TOP[SPRUCE_LOG] = logTop(r, 132, 100, 72);
+        TOP[SPRUCE_LEAVES] = SIDE[SPRUCE_LEAVES] = leaves(new Random(34), 36, 84, 58);
         for (int id = 1; id < COUNT; id++) {
+            // Blur only the solid textures: leaves, glass and the torch must
+            // keep their see-through pixels sharp.
+            if (leaves(id) || id == GLASS || id == TORCH) continue;
             if (SIDE[id] != null) SIDE[id] = smooth(SIDE[id]);
             if (TOP[id] != null && TOP[id] != SIDE[id]) TOP[id] = smooth(TOP[id]);
         }
     }
 
-    private static int[] grassTop(Random r) {
+
+    private static int[] grassTop(Random r, int cr, int cg, int cb) {
         int[] t = blank();
         for (int y = 0; y < TEX_SIZE; y++) {
             for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 11);
                 int patch = (x * 5 + y * 11) % 19 < 2 ? -13 : 0;
-                t[texIdx(y, x)] = col(88 + v / 2, 132 + v + patch, 56 + v / 2);
+                t[texIdx(y, x)] = col(cr + v / 2, cg + v + patch, cb + v / 2);
             }
         }
         return t;
     }
 
-    private static int[] grassSide(Random r) {
+    private static int[] grassSide(Random r, int cr, int cg, int cb) {
         int[] t = dirt(r);
         int depth = 3 + (r.nextInt(3) + 1);
         for (int x = 0; x < TEX_SIZE; x++) {
             for (int y = 0; y < depth; y++) {
                 int v = n(r, 8);
-                t[texIdx(y, x)] = col(88 + v / 2, 128 + v, 55 + v / 2);
+                t[texIdx(y, x)] = col(cr + v / 2, cg + v, cb + v / 2);
             }
         }
         return t;
@@ -239,7 +288,7 @@ public final class Blocks {
         return t;
     }
 
-    private static int[] logSide(Random r) {
+    private static int[] logSide(Random r, int cr, int cg, int cb) {
         int[] t = blank();
         int[] column = new int[TEX_SIZE];
         for (int x = 0; x < TEX_SIZE; x++) {
@@ -250,33 +299,47 @@ public final class Blocks {
                 int base = column[x];
                 int v = n(r, 6);
                 if (x % 5 == 0) base -= 12;
-                t[texIdx(y, x)] = col(base + v, (int) (base * 0.76) + v, (int) (base * 0.48) + v);
+                t[texIdx(y, x)] = col(cr + (base - 96) / 2 + v, cg + (base - 96) * 2 / 3 + v,
+                        cb + (base - 96) / 3 + v);
             }
         }
         return t;
     }
 
-    private static int[] logTop(Random r) {
+    /** Birch bark: pale bark with dark dashes. */
+    private static int[] birchLog(Random r) {
+        int[] t = blank();
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                int v = n(r, 7);
+                int dash = (x * 7 + y * 3) % 11 < 2 ? -70 : 0;
+                t[texIdx(y, x)] = col(214 + v + dash, 208 + v + dash, 190 + v + dash);
+            }
+        }
+        return t;
+    }
+
+    private static int[] logTop(Random r, int cr, int cg, int cb) {
         int[] t = blank();
         for (int y = 0; y < TEX_SIZE; y++) {
             for (int x = 0; x < TEX_SIZE; x++) {
                 double dx = x - TEX_SIZE / 2.0, dy = y - TEX_SIZE / 2.0;
                 int ring = ((int) (Math.sqrt(dx * dx + dy * dy) * 1.6)) % 2;
-                int base = ring == 0 ? 176 : 148;
+                int base = ring == 0 ? 18 : -10;
                 int v = n(r, 6);
-                t[texIdx(y, x)] = col(base + v, (int) (base * 0.80) + v, (int) (base * 0.55) + v);
+                t[texIdx(y, x)] = col(cr + base + v, cg + base + v, cb + base + v);
             }
         }
         return t;
     }
 
-    private static int[] leaves(Random r) {
+    private static int[] leaves(Random r, int cr, int cg, int cb) {
         int[] t = blank();
         for (int y = 0; y < TEX_SIZE; y++) {
             for (int x = 0; x < TEX_SIZE; x++) {
                 int v = n(r, 14);
                 int hole = r.nextInt(10) < 2 ? -24 : 0;
-                t[texIdx(y, x)] = hole < 0 ? 0 : colA(48 + v / 2, 108 + v, 40 + v / 2, 235);
+                t[texIdx(y, x)] = hole < 0 ? 0 : colA(cr + v / 2, cg + v, cb + v / 2, 235);
             }
         }
         return t;
@@ -289,6 +352,18 @@ public final class Blocks {
                 int v = n(r, 7);
                 int dot = r.nextInt(13) == 0 ? -12 : 0;
                 t[texIdx(y, x)] = col(220 + v + dot, 208 + v + dot, 158 + v + dot);
+            }
+        }
+        return t;
+    }
+
+    private static int[] snow(Random r) {
+        int[] t = blank();
+        for (int y = 0; y < TEX_SIZE; y++) {
+            for (int x = 0; x < TEX_SIZE; x++) {
+                int v = n(r, 5);
+                int spark = r.nextInt(17) == 0 ? 12 : 0;
+                t[texIdx(y, x)] = col(238 + v + spark, 242 + v + spark, 250 + v + spark);
             }
         }
         return t;

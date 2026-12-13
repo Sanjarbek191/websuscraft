@@ -83,11 +83,17 @@ public final class Renderer {
         int gTop = colorScale(topC, gamma);
         int gBot = colorScale(botC, gamma);
         underwater = world.isWater((int) Math.floor(ex), (int) Math.floor(ey), (int) Math.floor(ez));
+        // Biome water and fog colours: swamp water is green, desert haze is warm.
+        int bwater = world.waterAt((int) Math.floor(ex), (int) Math.floor(ez));
+        int bfog = world.fogAt((int) Math.floor(ex), (int) Math.floor(ez));
         if (underwater) {
-            gTop = colorScale(0x123050, gamma);
-            gBot = colorScale(0x24507F, gamma);
+            gTop = colorScale(bwater, gamma);
+            gBot = colorScale(blend(bwater, 0xFFFFFF, 0.22), gamma);
+        } else {
+            gTop = blend(gTop, bfog, 0.35);
+            gBot = blend(gBot, bfog, 0.55);
         }
-        // Fog color based on sun color
+        // Fog color based on the sun colour and the biome haze.
         fogR = (gBot >> 16) & 255; fogG = (gBot >> 8) & 255; fogB = gBot & 255;
         for (int y = 0; y < h; y++) {
             double t = y / (double) Math.max(1, h - 1);
@@ -267,15 +273,20 @@ public final class Renderer {
         }
     }
 
+    /** Near clip distance. Faces closer than this are skipped: a corner very
+     *  close to the eye projects to huge screen coordinates and smears the
+     *  texture over the whole frame. */
+    private static final double NEAR = 0.75;
+
     private void drawFace(int bx, int by, int bz, int d, int[] tex, double shade, double fog,
                           int key) {
         double[][] q = QUAD[d];
         for (int i = 0; i < 4; i++) {
             double vx = bx + q[i][0] - ex, vy = by + q[i][1] - ey, vz = bz + q[i][2] - ez;
+            double c = vx * fx + vy * fy + vz * fz;
+            if (c < NEAR) return;
             double a = vx * rx + vy * ry + vz * rz;
             double b = vx * ux + vy * uy + vz * uz;
-            double c = vx * fx + vy * fy + vz * fz;
-            if (c < 0.12) return;
             sx[i] = w / 2.0 + a / c * scale;
             sy[i] = h / 2.0 - b / c * scale;
             iz[i] = (float) (1.0 / c);
@@ -306,7 +317,7 @@ public final class Renderer {
             double a = vx * rx + vy * ry + vz * rz;
             double b = vx * ux + vy * uy + vz * uz;
             double c = vx * fx + vy * fy + vz * fz;
-            if (c < 0.12) return false;
+            if (c < 1.0) return false;
             sx[i] = w / 2.0 + a / c * scale;
             sy[i] = h / 2.0 - b / c * scale;
             iz[i] = (float) (1.0 / c);

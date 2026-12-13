@@ -1,19 +1,24 @@
 package com.websus.websuscraft;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.util.Log;
-import android.os.Handler;
-import android.os.Looper;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private static final String TAG = "WebsusCraftActions";
@@ -21,6 +26,11 @@ public class MainActivity extends Activity {
     private GLSurfaceView glView;
     private GLES20Renderer renderer;
     private TextView infoText;
+    private final ImageButton[] hotbarButtons = new ImageButton[9];
+    private static final int[] HOTBAR = {
+        Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
+        Blocks.LOG, Blocks.LEAVES, Blocks.SAND, Blocks.BRICK
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,9 +59,9 @@ public class MainActivity extends Activity {
         titleLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         root.addView(txt, titleLp);
 
-        // Small indicator: fps and selected block
+        // Small indicator: fps, seed, biome and selected block
         TextView infoText = new TextView(this);
-        infoText.setText("FPS: -- / Block: --");
+        infoText.setText("FPS: -- / Seed: -- / Biom: --");
         infoText.setTextSize(14);
         infoText.setTextColor(0xFFFFFFFF);
         FrameLayout.LayoutParams infoLp = new FrameLayout.LayoutParams(
@@ -61,15 +71,33 @@ public class MainActivity extends Activity {
         root.addView(infoText, infoLp);
         this.infoText = infoText;
 
+        // Seed button (top left): type a seed and start that world.
+        Button seedButton = new Button(this);
+        seedButton.setText("Seed");
+        seedButton.setTextSize(14);
+        seedButton.setMinWidth(dp(64));
+        seedButton.setMinHeight(dp(40));
+        FrameLayout.LayoutParams seedLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        seedLp.gravity = Gravity.TOP | Gravity.LEFT;
+        seedLp.setMargins(dp(12), dp(8), 0, 0);
+        seedButton.setOnClickListener(v -> showSeedDialog());
+        root.addView(seedButton, seedLp);
+
         // Update info text periodically (every 500ms) from renderer state
         final Handler handler = new Handler(Looper.getMainLooper());
         final Runnable updateInfo = new Runnable() {
             @Override public void run() {
-                if (renderer != null && renderer.player != null) {
+                if (renderer != null && renderer.player != null && renderer.world != null) {
                     int f = (int) renderer.fpsEma;
                     int b = renderer.selectedBlock;
                     String blockName = b >= 0 && b < Blocks.NAME.length ? Blocks.NAME[b] : "--";
-                    infoText.setText("FPS: " + f + " / Block: " + blockName);
+                    int biome = renderer.world.biomeAt(
+                            (int) Math.floor(renderer.player.x), (int) Math.floor(renderer.player.z));
+                    String biomeName = biome >= 0 && biome < World.BIOME_COUNT
+                            ? World.BIOME_NAMES[0][biome] : "--";
+                    infoText.setText("FPS: " + f + " / Seed: " + renderer.seed
+                            + " / Biom: " + biomeName + " / " + blockName);
                 }
                 handler.postDelayed(this, 500);
             }
@@ -144,9 +172,40 @@ public class MainActivity extends Activity {
         });
         root.addView(place, placeLp);
 
-        // Camera drag on the GL view. Buttons and joystick sit above it and
-        // receive their own touches first, so this listener only handles
-        // drags that start on the world. Bottom strip is excluded anyway.
+        // Hotbar (bottom center): block icons loaded from the PNG textures
+        // that ship inside the APK (res/drawable-nodpi/block_<id>.png).
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        int cell = dp(46);
+        for (int i = 0; i < HOTBAR.length; i++) {
+            final int index = i;
+            ImageButton b = new ImageButton(this);
+            b.setPadding(dp(4), dp(4), dp(4), dp(4));
+            b.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            int rid = getResources().getIdentifier("block_" + HOTBAR[i], "drawable", getPackageName());
+            if (rid != 0) b.setImageResource(rid);
+            b.setBackgroundColor(0x66000000);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cell, cell);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                renderer.buildBlock = HOTBAR[index];
+                Toast.makeText(this, "Blok: " + Blocks.NAME[HOTBAR[index]], Toast.LENGTH_SHORT).show();
+                highlight(index);
+            });
+            hotbarButtons[i] = b;
+            bar.addView(b);
+        }
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        barLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        barLp.bottomMargin = dp(10);
+        root.addView(bar, barLp);
+        highlight(0);
+
+        // Camera drag on the GL view. Buttons, joystick and hotbar sit above
+        // it and receive their own touches first, so this listener only
+        // handles drags that start on the world.
         glView.setOnTouchListener(new View.OnTouchListener() {
             float lastX, lastY;
             boolean down;
@@ -174,12 +233,50 @@ public class MainActivity extends Activity {
         root.setOnClickListener(null);
         txt.bringToFront();
         infoText.bringToFront();
+        seedButton.bringToFront();
         joy.bringToFront();
         jump.bringToFront();
         destroy.bringToFront();
         place.bringToFront();
+        bar.bringToFront();
 
         setContentView(root);
+    }
+
+    /** Marks the chosen hotbar slot. */
+    private void highlight(int index) {
+        for (int i = 0; i < hotbarButtons.length; i++) {
+            if (hotbarButtons[i] == null) continue;
+            hotbarButtons[i].setBackgroundColor(i == index ? 0xCCFFFFFF : 0x66000000);
+        }
+    }
+
+    /** Asks for a seed and starts that world. Same seed, same world. */
+    private void showSeedDialog() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setText(Long.toString(renderer.seed));
+        new AlertDialog.Builder(this)
+                .setTitle("Dunyo urug'i (seed)")
+                .setMessage("Bir seed — bir xil dunyo. Bo'sh qoldirsangiz tasodifiy seed olinadi.")
+                .setView(input)
+                .setPositiveButton("Boshlash", (d, w) -> {
+                    String t = input.getText().toString().trim();
+                    long s;
+                    if (t.isEmpty()) {
+                        s = System.nanoTime();
+                    } else {
+                        try {
+                            s = Long.parseLong(t);
+                        } catch (NumberFormatException ex) {
+                            s = t.hashCode();
+                        }
+                    }
+                    renderer.requestNewWorld(s);
+                    Toast.makeText(this, "Yangi dunyo, seed: " + s, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Bekor qilish", null)
+                .show();
     }
 
     private int dp(int v) {

@@ -21,8 +21,12 @@ import java.util.Map;
  *  back-to-front with blending. Chunk generation runs on a worker thread. */
 public class GLES20Renderer implements GLSurfaceView.Renderer {
     private static final String TAG = "WebsusCraft";
-    private static final long SEED = 1337L;
-    private static final int RADIUS_CHUNKS = 5;
+    /** World seed. One seed always gives the same world. */
+    public volatile long seed = 1337L;
+    private volatile long pendingSeed = Long.MIN_VALUE;
+    /** Block that the Qo'yish button places. */
+    public volatile int buildBlock = Blocks.GRASS;
+    private static final int RADIUS_CHUNKS = 4;
     private static final float FOG_NEAR = 42f;
     private static final float FOG_FAR = 86f;
     private static final float[] SKY = {0.55f, 0.75f, 1.0f, 1f};
@@ -65,6 +69,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     private final ArrayList<Entry> visible = new ArrayList<>();
 
     private long lastFrameNs = 0;
+    private long lastLogNs = 0;
     private float fpsEmaVal = 0f;
     private int frameN = 0;
     private boolean evictDue;
@@ -82,30 +87,9 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-        world = new World(SEED);
+        world = new World(seed);
         player = new Player();
-        double sx = 8.5, sz = 8.5;
-        int top = world.topSolid((int) sx, (int) sz);
-        search:
-        for (int r = 0; r <= 320; r += 2) {
-            for (int dx = -r; dx <= r; dx += 2) {
-                for (int dz = -r; dz <= r; dz += 2) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                    int t = world.topSolid((int) (8.5 + dx), (int) (8.5 + dz));
-                    if (t > World.SEA && t < World.H - 20) {
-                        sx = 8.5 + dx;
-                        sz = 8.5 + dz;
-                        top = t;
-                        break search;
-                    }
-                }
-            }
-        }
-        player.x = sx;
-        player.z = sz;
-        player.y = top + 2;
-        player.yaw = -Math.PI / 2;
-        player.pitch = -0.05;
+        spawnOnLand();
 
         atlas = new TexAtlas();
         atlasTex = uploadAtlas(atlas);
@@ -128,7 +112,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         GLES20.glCullFace(GLES20.GL_BACK);
         GLES20.glClearColor(SKY[0], SKY[1], SKY[2], 1f);
         world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
-        Log.i(TAG, "GL created, spawn y=" + player.y + " top=" + top);
+        Log.i(TAG, "GL created, seed=" + seed + " spawn y=" + player.y);
     }
 
     @Override
@@ -148,7 +132,8 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         float inst = 1f / dt;
         fpsEmaVal = fpsEmaVal == 0 ? inst : fpsEmaVal * 0.92f + inst * 0.08f;
         fpsEma = fpsEmaVal;
-        if (++frameN % 120 == 0) {
+        if (now - lastLogNs > 2_000_000_000L) {
+            lastLogNs = now;
             logLine.setLength(0);
             logLine.append("fps=").append((int) fpsEma)
                     .append(" draw=").append(lastDrawCalls)
@@ -162,6 +147,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             Log.i(TAG, logLine.toString());
         }
 
+        applyPendingSeed();
         updatePlayer(dt);
         streamChunks();
 
@@ -180,7 +166,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         extractPlanes();
 
         if (destroyHeld) {
-            int id = player.selectedBlock;
+            int id = selectedBlock;
             if (id >= 0) {
                 world.set(hitX, hitY, hitZ, Blocks.AIR);
                 brokenCount++;
@@ -190,7 +176,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         if (placeHeld) {
             int bx = lastHitEmptyX, by = lastHitEmptyY, bz = lastHitEmptyZ;
             if (bx != Integer.MIN_VALUE) {
-                world.set(bx, by, bz, Blocks.GRASS);
+                world.set(bx, by, bz, buildBlock);
                 placedCount++;
             }
             placeHeld = false;
@@ -225,7 +211,11 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             GLES20.glUniform1f(uFogNear, 0f);
             GLES20.glUniform1f(uFogFar, 28f);
         } else {
-            GLES20.glUniform4f(uFogColor, SKY[0] * 0.92f, SKY[1] * 0.95f, SKY[2], 1f);
+            int bf = world.fogAt((int) Math.floor(ex), (int) Math.floor(ez));
+            float fr = (((bf >> 16) & 255) / 255f + SKY[0]) * 0.5f;
+            float fg = (((bf >> 8) & 255) / 255f + SKY[1]) * 0.5f;
+            float fb = ((bf & 255) / 255f + SKY[2]) * 0.5f;
+            GLES20.glUniform4f(uFogColor, fr, fg, fb, 1f);
             GLES20.glUniform1f(uFogNear, FOG_NEAR);
             GLES20.glUniform1f(uFogFar, FOG_FAR);
         }
@@ -266,6 +256,63 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(aSlot);
         lastDrawCalls = draws;
         lastTransparentDrawCalls = transparentDraws;
+    }
+
+    /** Starts a new world with this seed on the GL thread. */
+    public void requestNewWorld(long s) {
+        pendingSeed = s;
+    }
+
+    private void applyPendingSeed() {
+        long s = pendingSeed;
+        if (s == Long.MIN_VALUE) return;
+        pendingSeed = Long.MIN_VALUE;
+        seed = s;
+        world = new World(seed);
+        meshes.clear();
+        meshVersion.clear();
+        spawnOnLand();
+        world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
+        Log.i(TAG, "new world seed=" + seed + " spawn=" + (int) player.x + "," + (int) player.z);
+    }
+
+    /**
+     * Finds dry land near the origin from the terrain function (no chunk is
+     * generated by the search) and puts the player on it.
+     */
+    private void spawnOnLand() {
+        int bx = 0, bz = 0, best = -1;
+        for (int r = 0; r <= 600 && best < 0; r += 4) {
+            for (int dz = -r; dz <= r && best < 0; dz += 2) {
+                for (int dx = -r; dx <= r; dx += 2) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    int h = world.heightAt(dx, dz);
+                    if (h <= World.SEA + 4 || h >= World.H - 20) continue;
+                    // Stay away from the coast so the player starts on land.
+                    if (world.heightAt(dx + 24, dz) <= World.SEA + 2) continue;
+                    if (world.heightAt(dx - 24, dz) <= World.SEA + 2) continue;
+                    if (world.heightAt(dx, dz + 24) <= World.SEA + 2) continue;
+                    if (world.heightAt(dx, dz - 24) <= World.SEA + 2) continue;
+                    if (world.biomeAt(dx, dz) == World.OCEAN) continue;
+                    bx = dx;
+                    bz = dz;
+                    best = h;
+                    break;
+                }
+            }
+        }
+        if (best < 0) best = Math.max(World.SEA + 1, world.heightAt(0, 0));
+        // Do not start inside a tree: find a clear column near the spot.
+        int[] sp = world.findSpawn(bx, bz);
+        bx = sp[0];
+        best = sp[1];
+        bz = sp[2];
+        player.x = bx + 0.5;
+        player.z = bz + 0.5;
+        player.y = best + 2;
+        player.vy = 0;
+        player.yaw = -Math.PI / 2;
+        player.pitch = -0.05;
     }
 
     private void drawMesh(GpuMesh m) {
@@ -323,7 +370,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             }
         }
         player.step(world, dt, forward, strafe, jumpHeld, false, false, 4.3);
-        player.selectedBlock = raycastBlock();
+        selectedBlock = raycastBlock();
     }
 
     private int raycastBlock() {
@@ -413,7 +460,9 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         int[] tex = new int[1];
         GLES20.glGenTextures(1, tex, 0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[0]);
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST_MIPMAP_LINEAR);
+        // No mipmap: tiles are 16 px in a 256 px atlas, and mip levels mix
+        // neighbouring tiles, which shows up as noise on the ground.
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
@@ -423,7 +472,6 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         buf.position(0);
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, TexAtlas.W, TexAtlas.H, 0,
                 GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf);
-        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
         return tex[0];
     }
 

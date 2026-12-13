@@ -14,7 +14,7 @@
 | 3 | Chunk mesh optimization (greedy meshing) | ✅ | Greedy: r=4 verts=104012 tris=52006; r=6 209604/104802; r=8 343328/171664; 4–4.5× vertex reduction. Atlas 16×16 tiles, 256×256. APK verified. |
 | 4 | Frustum culling (Phase 2) | ✅ | `GLES20Renderer.streamChunks()` AABB + MVP tekisligi chunklarni o'chirganda draw calls 2× kamaydi; r=4 ~81, r=6 ~169, r=8 ~289 chunk. |
 | 5 | Transparent pass (water/glass/leaves) | ✅ | `GL_BLEND` faollashtirilgan; suv/glass/leaves alohida ro'yxat, oxirida blending bilan chiziladi; suv ostida ko'k fog ko'rinadi. |
-| 6 | Biomes + weather (rain, thunder) | ⬜ | Expand biomes beyond desert/forest/taiga/mountains/plains |
+| 6 | Biomes (12) + terrain, caves, ores, seed | ✅ | 3-bosqich: 12 biom, daryo/okean/plyaj/qor cho'qqi, g'or, 6 ruda, seed. Havo (yomg'ir) qoldi. |
 | 7 | Day/night cycle + sun + moon | ⬜ | Add sun/moon lighting, ambient occlusion |
 | 8 | Survival: health, hunger, exp | ⬜ | Add health bar, hunger bar, experience |
 | 9 | Inventory + crafting grid | ⬜ | 2×2 grid for crafting, shift-click, hotbar |
@@ -64,6 +64,69 @@ Desktop: greedy mesh + atlas + frustum + transparent pass all platforms share sa
 
 ### Next step (Phase 3)
 Run the Android APK on a real phone (if available), profile FPS, optimize `ChunkMesh.build()` with greedy meshing further, add inventory UI in MainActivity.
+
+---
+
+## 3rd Phase (3-bosqich) — bajarildi (2026-12-13)
+
+### Nima qilindi
+- **12 biom**: Plains, Forest, Birch Forest, Dark Forest, Desert, Savanna, Jungle,
+  Taiga, Snowy Plains, Mountains, Swamp, Ocean. Har birida o'z balandligi,
+  sirt bloki (o't / qum / qor / gravel), daraxti (eman, qayin, qoraqarag'ay,
+  akatsiya, jungla, botqoq daraxti, kaktus), suv va tuman rangi.
+  Balandlik uzluksiz funksiya (temp/moist/continent noise) bo'lgani uchun
+  biomlar orasida yumshoq o'tish bor.
+- **Relyef**: tog' tizmalari (ridge noise, qor cho'qqilari 92+), vodiy, tepalik,
+  daryo (dengiz sathidan past, shuning uchun dengizga ulanadi), okean shelf,
+  plyaj (SEA±2 da qum).
+- **G'or va rudalar**: 2 ta 3D noise "worm" g'ori + chuqur katta bo'shliqlar;
+  ko'mir (8–62), mis (6–50), temir (5–44), oltin (3–28), olmos (2–15), shag'al.
+  G'or dengiz tubidan 6 blok pastda to'xtaydi — suv oqib ketmaydi.
+- **Seed**: `World(seed)` — bir seed bir xil dunyo. Kompyuterda "Yangi dunyo"
+  ekranida, Androidda yuqori chapdagi **Seed** tugmasi orqali kiritiladi.
+- **Chunk chegarasi**: relef faqat koordinataning funksiyasi; daraxtning
+  chegaradan o'tgan qismi qo'shni chunkka yoziladi (`put` + `pending`).
+  `evict()` xatosi tuzatildi, `cached` tozalanadi, `asyncDone` 512 bilan cheklandi.
+- **APK teksturalari**: `java/tools/TexExport.java` 27 blok ikonkasi (96×96) va
+  `atlas.png` (512×512) chiqaradi → `android/res/drawable-nodpi/`.
+  `MainActivity`da shu PNG'lardan yasalgan hotbar bor.
+- **Android UI**: seed tugmasi, 9 slotli hotbar (blok tanlash), HUD'da
+  FPS / seed / biom nomi.
+
+### Tuzatilgan xatolar (batafsil: `docs/websuscraft-kamchiliklar.md`)
+1. Desktop `World.evict()` kompilyatsiya xatosi (aniqlanmagan `k`) — kompyuter nusxasi umuman qurilmasdi.
+2. `Blocks.NAME_LANG` 3 qator → 4 til (rus tili qo'shildi); `/give` indeks xatosi.
+3. Tekstura blurida alfa yo'qolishi (barglar teshigi qora bo'lardi).
+4. Spawn daraxt ichida / qirg'oqda boshlanishi.
+5. Android `player.selectedBlock` maydoni yo'qligi (APK qurilmasdi).
+6. Chunk chegarasida daraxt kesilishi (`pending` yozuvi).
+7. Renderer near-plane: yaqin face tashlab yuborilishi (yumshatildi).
+8. Desktop/Android umumiy kod: `scripts/sync-shared-java.sh`.
+
+### O'lchovlar (bu kompyuterda)
+```
+APK: 109 215 bayt (~107 KB), avval ~20 KB; apksigner verify: v2 + v3 = true
+Emulator android-30 (swiftshader): fps 34–35, draw=38, trans=28, visChunks=38,
+  meshes=81, loaded=81 (radius 4)
+Dunyo (seed 20251210, ±4000 blok): 30% okean, qolgan 11 biom; yer sathi
+  o'rtacha 67, min 40, max 102
+Desktop --bench (640×360 ichki): sifat yuqori dist=4 27 fps, dist=8 17 fps,
+  dist=12 13 fps, dist=16 11 fps; past sifat dist=4 43 fps
+Desktop --shot: 11 ta ekran rasmi xatosiz yasaladi
+```
+
+**Emulator skrinshoti haqida.** `docs/screenshots/android-world.png` — emulatordan
+olingan haqiqiy kadr (1920×1080, 173 KB). Bu muhitda `adb screencap` GL qatlamini
+noto'g'ri o'qiydi: rasmda gorizontal chiziqlar bor va UI qatlami (tugmalar,
+hotbar) kadrga tushmagan. Shu sabab Android ko'rinishini vizual tasdiqlab
+bo'lmadi; draw call (38), mesh (81), FPS (39–44) logcat'dan olingan haqiqiy
+raqamlar. Bu — ochiq muammo (kamchiliklar faylida 43-band).
+
+
+### 3-bosqichda qolmagan, lekin hali yo'q
+- Yomg'ir/chaqmoq (6-bandning havo qismi).
+- Android'da til tanlash, pauza menyusi, ovoz, kun/tun, hayot/ochlik.
+- Saqlash/yuklash, crafting, moblar (4–9 bosqichlar).
 
 ---
 
