@@ -62,6 +62,22 @@ public final class Shot {
         invCreative.qualityLevel = qualityLevel;
         save(invCreative, new File(out, "inventory-creative.png"));
 
+        Game invItems = new Game();
+        invItems.mode = Game.CREATIVE;
+        invItems.newWorld(20251210L);
+        invItems.shotInventory(Blocks.CAT_ITEM, 0);
+        invItems.state = Game.INVENTORY;
+        invItems.qualityLevel = qualityLevel;
+        save(invItems, new File(out, "inventory-items.png"));
+
+        Game invBuild = new Game();
+        invBuild.mode = Game.CREATIVE;
+        invBuild.newWorld(20251210L);
+        invBuild.shotInventory(Blocks.CAT_BUILD, 0);
+        invBuild.state = Game.INVENTORY;
+        invBuild.qualityLevel = qualityLevel;
+        save(invBuild, new File(out, "inventory-build.png"));
+
         Game survival = new Game();
         survival.mode = Game.SURVIVAL;
         survival.newWorld(20251210L);

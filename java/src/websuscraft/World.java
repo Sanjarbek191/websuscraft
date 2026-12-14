@@ -615,21 +615,27 @@ public final class World {
                         id = Blocks.BEDROCK;
                     } else if (y >= h) {
                         id = surfaceFor(biome, h, y);
+                        if (id == Blocks.SAND && biome == DESERT
+                                && hash(wx, wz, seed + 9) > 0.62) id = Blocks.RED_SAND;
                     } else if (y >= h - soil) {
                         int s = surfaceFor(biome, h, y);
-                        id = s == Blocks.SAND || s == Blocks.SNOW ? s : Blocks.DIRT;
+                        id = s == Blocks.SAND || s == Blocks.SNOW || s == Blocks.RED_SAND ? s : Blocks.DIRT;
+                        if (biome == SWAMP && hash3(wx, y, wz, seed + 13) < 0.35) id = Blocks.CLAY;
                     } else {
                         id = Blocks.STONE;
                     }
                     c.put(lx, y, lz, id);
                 }
                 for (int y = h + 1; y <= SEA; y++) c.put(lx, y, lz, Blocks.WATER);
+                // Cold biomes freeze the top of the water.
+                if (biome == SNOWY && h < SEA) c.put(lx, SEA, lz, Blocks.ICE);
                 c.top[i] = Math.max(h, SEA);
             }
         }
 
         caves(c, baseX, baseZ, heights);
         ores(c, rnd, baseX, baseZ);
+        stoneVariants(c, biomes, baseX, baseZ);
         decorate(c, heights, biomes, baseX, baseZ);
         computeTop(c);
         return c;
@@ -670,7 +676,49 @@ public final class World {
         vein(c, rnd, Blocks.IRON, 12, 5, 5, 44);
         vein(c, rnd, Blocks.GOLD, 5, 4, 3, 28);
         vein(c, rnd, Blocks.DIAMOND, 3, 3, 2, 15);
+        vein(c, rnd, Blocks.EMERALD, 3, 2, 6, 34);
+        vein(c, rnd, Blocks.REDSTONE, 7, 5, 4, 22);
+        vein(c, rnd, Blocks.LAPIS, 4, 4, 5, 28);
         vein(c, rnd, Blocks.GRAVEL, 7, 7, 6, 56);
+    }
+
+    /**
+     * Stony ground is not one grey rock: granite, diorite, andesite and chalk
+     * sit in the upper layers, basalt and limestone deep down and under the sea.
+     */
+    private void stoneVariants(Chunk c, int[] biomes, int baseX, int baseZ) {
+        for (int cz = 0; cz < CHUNK; cz += 4) {
+            for (int cx = 0; cx < CHUNK; cx += 4) {
+                int wx = baseX + cx, wz = baseZ + cz;
+                int biome = biomes[cz * CHUNK + cx];
+                // Two smooth noise fields: a rock kind covers a wide patch of
+                // land, not single blocks, so the stone never looks checked.
+                double rock = noise(wx / 90.0, wz / 72.0, seed + 211);
+                for (int y = 0; y < H; y += 4) {
+                    double deep = hash3(wx >> 2, y >> 2, wz >> 2, seed + 213);
+                    int v = Blocks.STONE;
+                    if (rock < 0.15) v = Blocks.GRANITE;
+                    else if (rock < 0.27) v = Blocks.DIORITE;
+                    else if (rock < 0.40) v = Blocks.ANDESITE;
+                    if (y < 24) {
+                        v = deep < 0.30 ? Blocks.BASALT : deep < 0.48 ? Blocks.LIMESTONE : Blocks.STONE;
+                    } else if (y < 54 && deep > 0.86) {
+                        v = Blocks.LIMESTONE;
+                    } else if (y < 44 && deep > 0.94) {
+                        v = Blocks.CHALK;
+                    }
+                    if (biome == OCEAN && y < SEA - 8 && deep < 0.34) v = Blocks.LIMESTONE;
+                    if (v == Blocks.STONE) continue;
+                    for (int yy = y; yy < y + 4 && yy < H; yy++) {
+                        for (int zz = cz; zz < cz + 4; zz++) {
+                            for (int xx = cx; xx < cx + 4; xx++) {
+                                if (c.at(xx, yy, zz) == Blocks.STONE) c.put(xx, yy, zz, v);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private void vein(Chunk c, Random rnd, int block, int count, int size, int minY, int maxY) {
@@ -733,6 +781,10 @@ public final class World {
                         break;
                     default:
                         break;
+                }
+                // Short grass: a low plant, not a block you bump into.
+                if (isGrass(ground) && hash(wx, wz, seed + 907) < 0.06) {
+                    put(c, wx, h + 1, wz, Blocks.GRASS_TUFT);
                 }
             }
         }
@@ -798,7 +850,7 @@ public final class World {
     /** Very tall jungle tree with a wide crown. */
     private void jungle(Chunk c, int wx, int wy, int wz) {
         int th = 9 + (int) (hash(wx, wz, seed + 431) * 4);
-        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, Blocks.LOG);
+        for (int i = 0; i < th; i++) put(c, wx, wy + i, wz, Blocks.JUNGLE_LOG);
         int top = wy + th - 1;
         for (int dy = -2; dy <= 1; dy++) {
             int rad = dy <= -1 ? 3 : 2;
@@ -806,25 +858,34 @@ public final class World {
                 for (int dx = -rad; dx <= rad; dx++) {
                     if (dx * dx + dz * dz > rad * rad + 1) continue;
                     if (dx == 0 && dz == 0 && dy <= 0) continue;
-                    put(c, wx + dx, top + dy, wz + dz, Blocks.LEAVES);
+                    put(c, wx + dx, top + dy, wz + dz, Blocks.JUNGLE_LEAVES);
                 }
             }
         }
-        put(c, wx + 1, top + 2, wz, Blocks.LEAVES);
-        put(c, wx, top + 2, wz + 1, Blocks.LEAVES);
+        put(c, wx + 1, top + 2, wz, Blocks.JUNGLE_LEAVES);
+        put(c, wx, top + 2, wz + 1, Blocks.JUNGLE_LEAVES);
+        // Liana hangs from the crown edge.
+        liana(c, wx + 4, top - 1, wz);
+        liana(c, wx - 3, top - 1, wz + 4);
+    }
+
+    /** A hanging liana strand under a jungle crown. */
+    private void liana(Chunk c, int wx, int top, int wz) {
+        int len = 2 + (int) (hash(wx, wz, seed + 463) * 4);
+        for (int i = 1; i <= len; i++) put(c, wx, top - i, wz, Blocks.LIANA);
     }
 
     /** Acacia: short trunk, flat wide crown. */
     private void acacia(Chunk c, int wx, int wy, int wz) {
         int th = 3 + (int) (hash(wx, wz, seed + 443) * 2);
-        put(c, wx, wy, wz, Blocks.LOG);
-        put(c, wx + 1, wy + 1, wz, Blocks.LOG);
-        put(c, wx + 1, wy + 2, wz, Blocks.LOG);
+        put(c, wx, wy, wz, Blocks.ACACIA_LOG);
+        put(c, wx + 1, wy + 1, wz, Blocks.ACACIA_LOG);
+        put(c, wx + 1, wy + 2, wz, Blocks.ACACIA_LOG);
         for (int dz = -2; dz <= 2; dz++) {
             for (int dx = -1; dx <= 3; dx++) {
                 if (Math.abs(dx - 1) + Math.abs(dz) > 2) continue;
-                put(c, wx + dx, wy + th, wz + dz, Blocks.LEAVES);
-                if (Math.abs(dx - 1) + Math.abs(dz) < 2) put(c, wx + dx, wy + th + 1, wz + dz, Blocks.LEAVES);
+                put(c, wx + dx, wy + th, wz + dz, Blocks.ACACIA_LEAVES);
+                if (Math.abs(dx - 1) + Math.abs(dz) < 2) put(c, wx + dx, wy + th + 1, wz + dz, Blocks.ACACIA_LEAVES);
             }
         }
     }

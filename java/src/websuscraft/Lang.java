@@ -36,9 +36,11 @@ public final class Lang {
             C_JOINED_SERVER = 94, C_DIED = 95, C_HARDCORE_DEAD = 96, C_RESPAWNED = 97,
             C_FELL = 98, C_DROWN = 99, C_STARVE = 100, C_SELECTED = 101,
             C_CHAT_HELP = 102, C_ZERO = 103, C_DAY = 104, C_NIGHT = 105, C_LEFT = 106,
-            C_WELCOME = 107, INV_NONE = 108;
+            C_WELCOME = 107, INV_NONE = 108,
+            INV_TAB_ALL = 109, INV_TAB_NATURAL = 110, INV_TAB_WOOD = 111, INV_TAB_ORE = 112,
+            INV_TAB_BUILD = 113, INV_TAB_WOOL = 114, INV_TAB_ITEM = 115;
 
-    private static final String[][] T = new String[4][130];
+    private static final String[][] T = new String[4][160];
 
     private Lang() {}
 
@@ -109,6 +111,13 @@ public final class Lang {
         set(INV_CLOSE, "Yopish", "Ёпиш", "Закрыть", "Close");
         set(INV_NONE, "Bu blok sizda yo'q", "Бу блок сизда йўқ", "Этого блока у вас нет",
                 "You do not have this block");
+        set(INV_TAB_ALL, "Hammasi", "Ҳаммаси", "Все", "All");
+        set(INV_TAB_NATURAL, "Tabiat", "Табиат", "Природа", "Nature");
+        set(INV_TAB_WOOD, "Daraxt", "Дарахт", "Дерево", "Wood");
+        set(INV_TAB_ORE, "Ruda", "Руда", "Руда", "Ores");
+        set(INV_TAB_BUILD, "Qurilish", "Қурилиш", "Стройка", "Building");
+        set(INV_TAB_WOOL, "Jun", "Жун", "Шерсть", "Wool");
+        set(INV_TAB_ITEM, "Narsalar", "Нарсалар", "Предметы", "Items");
         set(CHOSEN, "Tanlangan", "Танланган", "Выбрано", "Selected");
         set(SERVER_OPEN, "Server ochiq, port ", "Сервер очиқ, порт ", "Сервер открыт, порт ", "Server open, port ");
         set(SERVER_JOINED, "Ulandi", "Уланди", "Подключено", "Connected");

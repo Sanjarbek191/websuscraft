@@ -88,7 +88,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Android Debug,O=Android,C=US" \
     -keystore "$KEYSTORE_W" -storetype PKCS12 -validity 9999
 fi
-OUT_APK="$RELEASE_DIR/WebsusCraft-3.2.0.apk"
+OUT_APK="$RELEASE_DIR/WebsusCraft-3.3.0.apk"
 cmd.exe //c "$APKSIGNER_W" sign \
   --ks "$KEYSTORE_W" \
   --ks-pass pass:android \

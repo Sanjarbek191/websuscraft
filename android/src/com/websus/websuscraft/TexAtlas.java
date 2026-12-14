@@ -6,23 +6,24 @@ package com.websus.websuscraft;
  *  tile: 32 pixels of texture in a 64 pixel cell, with the border pixels
  *  copied into the 16 pixel padding. The padding stops linear filtering and
  *  mipmaps from mixing two neighbouring tiles, so a block face never shows a
- *  line of another block. The atlas is 16 x 16 cells of 64 pixels = 1024 x 1024,
- *  a power of two, so mipmaps are allowed. */
+ *  line of another block. The atlas is 32 x 32 cells of 64 pixels = 2048 x 2048,
+ *  a power of two, so mipmaps are allowed. 1024 slots are enough for the
+ *  whole block and item list. */
 public final class TexAtlas {
-    public static final int COLS = 16;
-    public static final int ROWS = 16;
+    public static final int COLS = 32;
+    public static final int ROWS = 32;
     /** Texture pixels per tile. */
     public static final int TILE = 32;
     /** Padding around a tile, in pixels. */
     public static final int PAD = 16;
     /** One cell = tile + 2 * padding. */
     public static final int CELL = TILE + PAD * 2;   // 64
-    /** Atlas width/height = COLS * CELL = 1024. */
+    /** Atlas width/height = COLS * CELL = 2048. */
     public static final int W = COLS * CELL;
     public static final int H = ROWS * CELL;
 
     public final int[] px = new int[W * H];
-    private static final int[] slotOf = new int[Blocks.COUNT * 2];
+    private static final int[] slotOf = new int[COLS * ROWS];
 
     static {
         for (int i = 0; i < slotOf.length; i++) slotOf[i] = -1;
@@ -42,7 +43,7 @@ public final class TexAtlas {
     /** Copy a 32x32 texture into its cell and repeat the edge into the padding. */
     private int pack(int[] tex) {
         int slot = 0;
-        while (slot < slotOf.length && slotUsed(slot)) slot++;
+        while (slot < used.length && slotUsed(slot)) slot++;
         if (slot >= COLS * ROWS) return 0; // atlas full
         int ox = (slot % COLS) * CELL;
         int oy = (slot / COLS) * CELL;

@@ -158,9 +158,14 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private final Rectangle fullB = new Rectangle(270, 360, 260, 28);
     private final Rectangle settingsBackR = new Rectangle(270, 396, 260, 28);
     private final Rectangle[] pauseB = new Rectangle[5];
-    private final Rectangle invCloseR = new Rectangle(320, 326, 160, 26);
-    private final int invX = 220, invY = 140, invCell = 40;
-    private final Rectangle invHotR = new Rectangle(247, 272, 306, 34);
+    private final Rectangle invCloseR = new Rectangle(320, 390, 160, 26);
+    private final int invX = 213, invY = 142, invCell = 34;
+    private static final int INV_COLS = 11, INV_ROWS = 6;
+    private final Rectangle invHotR = new Rectangle(247, 352, 306, 34);
+    private final Rectangle[] invTabR = new Rectangle[Blocks.CAT_COUNT];
+    private final Rectangle invPrevR = new Rectangle(252, 390, 30, 26);
+    private final Rectangle invNextR = new Rectangle(518, 390, 30, 26);
+    private int invTab = 0, invPage = 0;
     private final Rectangle[] deadB = new Rectangle[2];
     private final Rectangle[] langB = new Rectangle[4];
     private final Rectangle langBack = new Rectangle(270, 366, 260, 26);
@@ -196,6 +201,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         for (int i = 0; i < pauseB.length; i++) pauseB[i] = new Rectangle(270, 120 + i * 40, 260, 32);
         for (int i = 0; i < deadB.length; i++) deadB[i] = new Rectangle(270, 220 + i * 45, 260, 34);
         for (int i = 0; i < langB.length; i++) langB[i] = new Rectangle(270, 150 + i * 40, 260, 32);
+        for (int i = 0; i < invTabR.length; i++) invTabR[i] = new Rectangle(198 + i * 58, 108, 56, 22);
         loadConfig();
         loadMods();
         loadShaders();
@@ -908,7 +914,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 gg.drawImage(renderer.render(this), 0, 0, RW, RH, null);
                 gg.dispose();
             }
-            if (state == PLAY || state == INVENTORY) drawHud(g);
+            if (state == PLAY) drawHud(g);
             if (state == PLAY) {
                 drawParticles(g);
                 drawChat(g);
@@ -1042,7 +1048,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     private void drawTitle(Graphics2D g) {
         text(g, "WebsusCraft", RW / 2, 100, 52, 0xEDEDED, true);
-        text(g, "Java nashri 3.2.0", RW / 2, 124, 14, 0xAFAFAF, true);
+        text(g, "Java nashri 3.3.0", RW / 2, 124, 14, 0xAFAFAF, true);
 
         Graphics2D gg = (Graphics2D) g.create();
         gg.translate(RW / 2 + 170, 78);
@@ -1061,7 +1067,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         for (int i = 0; i < labels.length; i++) {
             button(g, titleB[i], labels[i], titleB[i].contains(mouseX, mouseY));
         }
-        text(g, "WebsusCraft 3.2.0", 6, RH - 8, 12, 0xD0D0D0, false);
+        text(g, "WebsusCraft 3.3.0", 6, RH - 8, 12, 0xD0D0D0, false);
         text(g, Lang.LANGS[Lang.current], RW - 90, RH - 8, 12, 0xD0D0D0, true);
     }
 
@@ -1330,21 +1336,73 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         }
     }
 
+    /** Block list of the open tab, in id order. */
+    private int[] invList() {
+        int n = 0;
+        for (int id = 1; id < Blocks.COUNT; id++) {
+            if (invTab == Blocks.CAT_ALL || Blocks.CAT_OF[id] == invTab) n++;
+        }
+        int[] out = new int[n];
+        int k = 0;
+        for (int id = 1; id < Blocks.COUNT; id++) {
+            if (invTab == Blocks.CAT_ALL || Blocks.CAT_OF[id] == invTab) out[k++] = id;
+        }
+        return out;
+    }
+
+    /** Opens an inventory group for the shot tool. */
+    void shotInventory(int tab, int page) {
+        invTab = tab;
+        invPage = page;
+    }
+
+    private static int invPageCount(int n) {
+        int per = INV_COLS * INV_ROWS;
+        return Math.max(1, (n + per - 1) / per);
+    }
+
     private void drawInventory(Graphics2D g) {
         g.setColor(new Color(0, 0, 0, 185));
         g.fillRect(0, 0, RW, RH);
-        g.setColor(new Color(28, 30, 38, 240));
-        g.fillRect(invX - 14, 104, 9 * invCell + 28, 240);
+        g.setColor(new Color(28, 30, 38, 242));
+        g.fillRect(196, 74, 408, 348);
         g.setColor(new Color(70, 78, 96));
-        g.drawRect(invX - 14, 104, 9 * invCell + 28, 240);
-        text(g, Lang.t(Lang.INV_TITLE), RW / 2, 124, 22, 0xEDEDED, true);
+        g.drawRect(196, 74, 408, 348);
+        text(g, Lang.t(Lang.INV_TITLE), 214, 100, 20, 0xEDEDED, false);
+
+        String[] tabNames = {
+            Lang.t(Lang.INV_TAB_ALL), Lang.t(Lang.INV_TAB_NATURAL), Lang.t(Lang.INV_TAB_WOOD),
+            Lang.t(Lang.INV_TAB_ORE), Lang.t(Lang.INV_TAB_BUILD), Lang.t(Lang.INV_TAB_WOOL),
+            Lang.t(Lang.INV_TAB_ITEM)
+        };
+        for (int i = 0; i < invTabR.length && i < tabNames.length; i++) {
+            Rectangle r = invTabR[i];
+            boolean on = i == invTab;
+            boolean hover = r.contains(mouseX, mouseY);
+            g.setColor(on ? new Color(92, 100, 118, 240)
+                    : hover ? new Color(70, 76, 92, 235) : new Color(44, 46, 56, 225));
+            g.fillRect(r.x, r.y, r.width, r.height);
+            g.setColor(new Color(24, 26, 30));
+            g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
+            text(g, tabNames[i], r.x + r.width / 2, r.y + 16, 9,
+                    on ? 0xFFFF88 : 0xD8D8D8, true);
+        }
+
+        int[] list = invList();
+        int pages = invPageCount(list.length);
+        if (invPage >= pages) invPage = pages - 1;
+        if (invPage < 0) invPage = 0;
+        int per = INV_COLS * INV_ROWS;
+        int from = invPage * per;
+        int to = Math.min(list.length, from + per);
 
         String hoverName = null;
         int hoverCount = 0;
-        for (int i = 0; i < Blocks.COUNT - 1; i++) {
-            int id = i + 1;
-            int x = invX + (i % 9) * invCell;
-            int y = invY + (i / 9) * invCell;
+        for (int i = from; i < to; i++) {
+            int id = list[i];
+            int k = i - from;
+            int x = invX + (k % INV_COLS) * invCell;
+            int y = invY + (k / INV_COLS) * invCell;
             boolean hover = gx >= x && gx < x + invCell - 2 && gy >= y && gy < y + invCell - 2;
             int haveSlot = hotbarSlotOf(id);
             boolean owned = mode == CREATIVE || haveSlot >= 0;
@@ -1384,12 +1442,17 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             text(g, Integer.toString(i + 1), sx + 2, invHotR.y + 10, 9, 0xA0A0A0, true);
         }
 
-        String line = hoverName == null ? Lang.t(Lang.INV_HINT) : hoverName;
-        text(g, line, RW / 2, 318, 13, hoverName == null ? 0xC0C0C0 : 0xFFFF88, true);
-        if (hoverName != null && mode != CREATIVE) {
-            text(g, hoverCount > 0 ? hoverCount + " dona" : Lang.t(Lang.INV_NONE),
-                    RW / 2, 334, 11, 0xA8A8A8, true);
+        if (pages > 1) {
+            button(g, invPrevR, "<", invPrevR.contains(mouseX, mouseY));
+            button(g, invNextR, ">", invNextR.contains(mouseX, mouseY));
         }
+        text(g, (invPage + 1) + "/" + pages, 288, 405, 11, 0xA8A8A8, true);
+
+        String line = hoverName == null ? Lang.t(Lang.INV_HINT) : hoverName;
+        if (hoverName != null && mode != CREATIVE) {
+            line = line + " - " + (hoverCount > 0 ? hoverCount + " dona" : Lang.t(Lang.INV_NONE));
+        }
+        text(g, line, RW / 2, 436, 13, hoverName == null ? 0xC0C0C0 : 0xFFFF88, true);
         button(g, invCloseR, Lang.t(Lang.INV_CLOSE), invCloseR.contains(mouseX, mouseY));
     }
 
@@ -2111,6 +2174,22 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 grab();
                 return;
             }
+            for (int i = 0; i < invTabR.length; i++) {
+                if (!invTabR[i].contains(gx, gy)) continue;
+                invTab = i;
+                invPage = 0;
+                return;
+            }
+            int[] list = invList();
+            int pages = invPageCount(list.length);
+            if (invPrevR.contains(gx, gy) && pages > 1) {
+                invPage = Math.max(0, invPage - 1);
+                return;
+            }
+            if (invNextR.contains(gx, gy) && pages > 1) {
+                invPage = Math.min(pages - 1, invPage + 1);
+                return;
+            }
             for (int i = 0; i < 9; i++) {
                 int sx = invHotR.x + i * 34;
                 if (gx >= sx && gx < sx + 32 && gy >= invHotR.y && gy < invHotR.y + 32) {
@@ -2119,10 +2198,13 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     return;
                 }
             }
-            for (int i = 0; i < Blocks.COUNT - 1; i++) {
-                int id = i + 1;
-                int x = invX + (i % 9) * invCell;
-                int y = invY + (i / 9) * invCell;
+            int per = INV_COLS * INV_ROWS;
+            int from = Math.min(invPage, pages - 1) * per;
+            for (int i = from; i < Math.min(list.length, from + per); i++) {
+                int id = list[i];
+                int k = i - from;
+                int x = invX + (k % INV_COLS) * invCell;
+                int y = invY + (k / INV_COLS) * invCell;
                 if (gx < x || gx >= x + invCell - 2 || gy < y || gy >= y + invCell - 2) continue;
                 int haveSlot = hotbarSlotOf(id);
                 if (haveSlot >= 0) {
@@ -2426,6 +2508,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (overlaps(x, y, z)) return;
         int id = hotbar[slot];
         if (id == Blocks.AIR) return;
+        if (!Blocks.placeable(id)) return;
         if (mode != CREATIVE && counts[slot] <= 0) return;
         world.set(x, y, z, id);
         if (mode != CREATIVE) counts[slot]--;

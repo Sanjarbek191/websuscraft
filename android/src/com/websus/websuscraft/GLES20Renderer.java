@@ -176,7 +176,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         }
         if (placeHeld) {
             int bx = lastHitEmptyX, by = lastHitEmptyY, bz = lastHitEmptyZ;
-            if (bx != Integer.MIN_VALUE) {
+            if (bx != Integer.MIN_VALUE && Blocks.placeable(buildBlock)) {
                 world.set(bx, by, bz, buildBlock);
                 placedCount++;
             }

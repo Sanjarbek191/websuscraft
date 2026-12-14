@@ -21,12 +21,13 @@ public final class TexExport {
             return;
         }
 
-        // Full atlas, scaled 2x for sharp display on high density screens.
+        // Full atlas for checking the packing. The game builds its own atlas in
+        // code, so this file is only a reference: one pixel per atlas pixel.
         TexAtlas at = new TexAtlas();
-        BufferedImage atlas = new BufferedImage(TexAtlas.W * 2, TexAtlas.H * 2, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < TexAtlas.H * 2; y++) {
-            for (int x = 0; x < TexAtlas.W * 2; x++) {
-                atlas.setRGB(x, y, at.px[(y / 2) * TexAtlas.W + (x / 2)]);
+        BufferedImage atlas = new BufferedImage(TexAtlas.W, TexAtlas.H, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < TexAtlas.H; y++) {
+            for (int x = 0; x < TexAtlas.W; x++) {
+                atlas.setRGB(x, y, at.px[y * TexAtlas.W + x]);
             }
         }
         ImageIO.write(atlas, "png", new File(out, "atlas.png"));

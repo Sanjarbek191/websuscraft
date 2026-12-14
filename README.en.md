@@ -21,7 +21,7 @@
 |---|---|---|
 | 🌍 | **Endless world** | Generated as you walk, no borders |
 | 🎮 | **3 modes** | Survival, Creative, Hardcore |
-| 🧱 | **Blocks and crafting** | Mine, build, craft tools |
+| 🧱 | **83 blocks and 15 items** | Inventory groups: nature, wood, ores, building, wool, items |
 | 🎨 | **Graphics** | Sun light, shadows, ambient occlusion, sky gradient, clear water |
 | ⚙️ | **Quality levels** | Low / Medium / High — runs on older PCs |
 | 🧩 | **Mods and shaders** | Drop your files into `mods/` and `shaders/` |
@@ -35,12 +35,12 @@
 
 ### 1. Download
 
-Download 3.2.0: **[Releases v3.2.0](../../releases/tag/v3.2.0)**
+Download 3.3.0: **[Releases v3.3.0](../../releases/tag/v3.3.0)**
 
-- **`WebsusCraft-Setup-3.2.0.exe`** — installer (recommended)
-- **`WebsusCraft-3.2.0-portable.zip`** — no install needed
-- **`WebsusCraft-3.2.0.jar`** — for your own Java 17 runtime
-- **`WebsusCraft-3.2.0.apk`** — for an Android phone or tablet
+- **`WebsusCraft-Setup-3.3.0.exe`** — installer (recommended)
+- **`WebsusCraft-3.3.0-portable.zip`** — no install needed
+- **`WebsusCraft-3.3.0.jar`** — for your own Java 17 runtime
+- **`WebsusCraft-3.3.0.apk`** — for an Android phone or tablet
 
 ### 2. Run
 

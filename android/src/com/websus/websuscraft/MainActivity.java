@@ -271,21 +271,67 @@ public class MainActivity extends Activity {
 
     /** All blocks with their Uzbek names, as a touch grid. A pick fills the
      *  marked hotbar slot. */
+    /** Block list grouped by category, as a touch grid. A pick fills the
+     *  marked hotbar slot. Items show here too, but only blocks can be placed. */
     private void showInventoryDialog() {
         android.util.Log.i(TAG, "inventory dialog open, slot=" + (hotbarSlot + 1));
-        android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        grid.setColumnCount(5);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        final LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
+        tabScroll.addView(tabs);
+        root.addView(tabScroll);
+
+        final android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(4);
         grid.setPadding(dp(8), dp(8), dp(8), dp(8));
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Inventar")
-                .setView(new android.widget.ScrollView(this))
-                .setNegativeButton("Yopish", null)
-                .create();
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(grid);
-        dialog.setView(scroll);
-        dialog.setTitle("Inventar - " + (hotbarSlot + 1) + "-uya");
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Inventar - " + (hotbarSlot + 1) + "-uya")
+                .setView(root)
+                .setNegativeButton("Yopish", null)
+                .create();
+
+        final String[] catNames = {"Hammasi", "Tabiat", "Daraxt", "Ruda", "Qurilish", "Jun", "Narsalar"};
+        final Button[] tabButtons = new Button[catNames.length];
+        for (int c = 0; c < catNames.length; c++) {
+            final int cat = c;
+            Button b = new Button(this);
+            b.setText(catNames[c]);
+            b.setTextSize(11);
+            b.setAllCaps(false);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setMinHeight(0);
+            b.setMinimumHeight(0);
+            b.setPadding(dp(8), dp(2), dp(8), dp(2));
+            b.setOnClickListener(v -> {
+                fillInventoryGrid(grid, cat, dialog);
+                for (int k = 0; k < tabButtons.length; k++) {
+                    if (tabButtons[k] != null) {
+                        tabButtons[k].setBackgroundColor(k == cat ? 0xCCFFFFFF : 0x22000000);
+                    }
+                }
+            });
+            tabButtons[c] = b;
+            tabs.addView(b);
+        }
+        tabButtons[0].setBackgroundColor(0xCCFFFFFF);
+        fillInventoryGrid(grid, 0, dialog);
+        dialog.show();
+    }
+
+    /** Fills the inventory grid with one category: 0 is all. */
+    private void fillInventoryGrid(android.widget.GridLayout grid, int cat, AlertDialog dialog) {
+        grid.removeAllViews();
         for (int id = 1; id < Blocks.COUNT; id++) {
+            if (cat != 0 && Blocks.CAT_OF[id] != cat) continue;
             final int blockId = id;
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
@@ -325,7 +371,6 @@ public class MainActivity extends Activity {
             icon.setOnClickListener(pick);
             grid.addView(cell, new android.widget.GridLayout.LayoutParams());
         }
-        dialog.show();
     }
 
     /** Asks for a seed and starts that world. Same seed, same world. */

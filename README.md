@@ -21,7 +21,7 @@
 |---|---|---|
 | 🌍 | **Cheksiz dunyo** | Dunyo siz yurgan sari yaratiladi, chegarasi yo'q |
 | 🎮 | **3 rejim** | Survival, Creative, Hardcore |
-| 🧱 | **Bloklar va crafting** | Qazib oling, quring, asbob yasang |
+| 🧱 | **83 blok va 15 narsa** | Toifa bo'yicha inventar: tabiat, daraxt, ruda, qurilish, jun, narsalar |
 | 🎨 | **Grafika** | Yorug'lik, soya, ambient occlusion, gradient osmon, shaffof suv |
 | ⚙️ | **Sifat darajalari** | Past / O'rta / Yuqori — eski kompyuterda ham ishlaydi |
 | 🧩 | **Mod va shader** | `mods/` va `shaders/` papkasiga o'z faylingizni tashlang |
@@ -35,12 +35,12 @@
 
 ### 1. Yuklab olish
 
-3.2.0 versiyasini bu yerdan oling: **[Releases v3.2.0](../../releases/tag/v3.2.0)**
+3.3.0 versiyasini bu yerdan oling: **[Releases v3.3.0](../../releases/tag/v3.3.0)**
 
-- **`WebsusCraft-Setup-3.2.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
-- **`WebsusCraft-3.2.0-portable.zip`** — o'rnatmasdan ishlatish uchun
-- **`WebsusCraft-3.2.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
-- **`WebsusCraft-3.2.0.apk`** — Android telefon yoki planshet uchun
+- **`WebsusCraft-Setup-3.3.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
+- **`WebsusCraft-3.3.0-portable.zip`** — o'rnatmasdan ishlatish uchun
+- **`WebsusCraft-3.3.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
+- **`WebsusCraft-3.3.0.apk`** — Android telefon yoki planshet uchun
 
 ### 2. Ishga tushirish
 
