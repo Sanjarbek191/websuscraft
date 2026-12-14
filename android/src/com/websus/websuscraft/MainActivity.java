@@ -34,9 +34,19 @@ public class MainActivity extends Activity {
     /** Hotbar slot that the next pick from the inventory fills. */
     private int hotbarSlot = 0;
 
+    private final Handler saveHandler = new Handler(Looper.getMainLooper());
+    private final Runnable autoSave = new Runnable() {
+        @Override public void run() {
+            saveGame(false);
+            saveHandler.postDelayed(this, 30000);
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Saves live in the app folder: /data/data/com.websus.websuscraft/files/WebsusCraft/saves
+        SaveGame.root = new java.io.File(getFilesDir(), "WebsusCraft");
 
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -86,6 +96,19 @@ public class MainActivity extends Activity {
         seedButton.setOnClickListener(v -> showSeedDialog());
         root.addView(seedButton, seedLp);
 
+        // Pause button (top right): opens the large pause menu.
+        Button pauseButton = new Button(this);
+        pauseButton.setText("II");
+        pauseButton.setTextSize(20);
+        pauseButton.setMinWidth(dp(64));
+        pauseButton.setMinHeight(dp(48));
+        FrameLayout.LayoutParams pauseLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pauseLp.gravity = Gravity.TOP | Gravity.RIGHT;
+        pauseLp.setMargins(0, dp(8), dp(12), 0);
+        pauseButton.setOnClickListener(v -> showPauseMenu());
+        root.addView(pauseButton, pauseLp);
+
         // Update info text periodically (every 500ms) from renderer state
         final Handler handler = new Handler(Looper.getMainLooper());
         final Runnable updateInfo = new Runnable() {
@@ -105,6 +128,7 @@ public class MainActivity extends Activity {
             }
         };
         handler.post(updateInfo);
+        saveHandler.postDelayed(autoSave, 30000);
 
         // Joystick (bottom-left): custom view writes renderer.joyX/joyY
         JoystickView joy = new JoystickView(this, renderer);
@@ -252,6 +276,7 @@ public class MainActivity extends Activity {
         txt.bringToFront();
         infoText.bringToFront();
         seedButton.bringToFront();
+        pauseButton.bringToFront();
         joy.bringToFront();
         jump.bringToFront();
         destroy.bringToFront();
@@ -259,6 +284,68 @@ public class MainActivity extends Activity {
         bar.bringToFront();
 
         setContentView(root);
+    }
+
+    /** Writes the world at once. */
+    private void saveGame(boolean tell) {
+        if (renderer == null) return;
+        boolean ok = renderer.saveWorld(HOTBAR, hotbarSlot);
+        if (tell) {
+            Toast.makeText(this, ok ? "Saqlandi" : "Saqlanmadi", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Minecraft-like pause menu with big touch buttons. */
+    private void showPauseMenu() {
+        saveGame(false);
+        glView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(16), dp(20), dp(16));
+
+        TextView title = new TextView(this);
+        title.setText("Pauza");
+        title.setTextSize(22);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, dp(12));
+        box.addView(title);
+
+        final AlertDialog[] holder = new AlertDialog[1];
+        String[] labels = {"Davom etish", "Saqlash", "Yangi dunyo", "Chiqish"};
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            Button b = new Button(this);
+            b.setText(labels[i]);
+            b.setTextSize(18);
+            b.setMinHeight(dp(56));
+            b.setOnClickListener(v -> {
+                if (index == 0) {
+                    holder[0].dismiss();
+                } else if (index == 1) {
+                    saveGame(true);
+                } else if (index == 2) {
+                    holder[0].dismiss();
+                    showSeedDialog();
+                } else {
+                    saveGame(false);
+                    holder[0].dismiss();
+                    finish();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, dp(4), 0, dp(4));
+            box.addView(b, lp);
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(box)
+                .setCancelable(false)
+                .create();
+        holder[0] = dialog;
+        dialog.setOnDismissListener(d -> glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY));
+        dialog.show();
     }
 
     /** Marks the chosen hotbar slot. */
@@ -414,6 +501,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        saveGame(false);
         super.onPause();
         glView.onPause();
     }

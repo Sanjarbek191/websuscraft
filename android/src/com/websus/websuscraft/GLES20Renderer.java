@@ -87,9 +87,11 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-        world = new World(seed);
-        player = new Player();
-        spawnOnLand();
+        if (!loadSaved()) {
+            world = new World(seed);
+            player = new Player();
+            spawnOnLand();
+        }
 
         atlas = new TexAtlas();
         atlasTex = uploadAtlas(atlas);
@@ -259,6 +261,58 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(aSlot);
         lastDrawCalls = draws;
         lastTransparentDrawCalls = transparentDraws;
+    }
+
+    /** Name of the Android save, the same as on the desktop. */
+    public static final String WORLD_NAME = "dunyo";
+
+    /** Reads the last save into a fresh world. False when there is none. */
+    private boolean loadSaved() {
+        if (!SaveGame.exists(WORLD_NAME)) return false;
+        try {
+            SaveGame.Data d = SaveGame.readLevel(WORLD_NAME);
+            World w = new World(d.seed);
+            SaveGame.readEdits(WORLD_NAME, w);
+            world = w;
+            player = new Player();
+            player.x = d.x;
+            player.y = d.y;
+            player.z = d.z;
+            player.yaw = d.yaw;
+            player.pitch = d.pitch;
+            seed = d.seed;
+            if (d.slot >= 0 && d.slot < 9 && d.hotbar[d.slot] > 0 && d.hotbar[d.slot] < Blocks.COUNT) {
+                buildBlock = d.hotbar[d.slot];
+            }
+            Log.i(TAG, "save loaded seed=" + seed + " at " + d.x + "," + d.y + "," + d.z);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "save could not be read, new world starts", e);
+            return false;
+        }
+    }
+
+    /** Writes the world at once. Called by the activity and the autosave timer. */
+    public boolean saveWorld(int[] hotbar, int slot) {
+        if (world == null || player == null) return false;
+        SaveGame.Data d = new SaveGame.Data();
+        d.seed = seed;
+        d.mode = 1;
+        d.x = player.x;
+        d.y = player.y;
+        d.z = player.z;
+        d.yaw = player.yaw;
+        d.pitch = player.pitch;
+        d.slot = Math.max(0, Math.min(8, slot));
+        d.hotbar = new int[9];
+        d.counts = new int[9];
+        for (int i = 0; i < 9; i++) {
+            d.hotbar[i] = i < hotbar.length ? hotbar[i] : Blocks.AIR;
+            d.counts[i] = 0;
+        }
+        boolean ok = SaveGame.save(WORLD_NAME, d, world);
+        Log.i(TAG, "save " + (ok ? "ok" : "failed") + " seed=" + seed);
+        return ok;
     }
 
     /** Starts a new world with this seed on the GL thread. */

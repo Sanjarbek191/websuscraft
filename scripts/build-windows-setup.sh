@@ -3,7 +3,7 @@
 # runtime, portable zip, setup exe and the plain jar.
 set -e
 
-VERSION=3.3.0
+VERSION=3.4.0
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JDK="${JDK_HOME:-/c/Users/ttroy/AppData/Local/websuscraft-build/jdk/jdk-17.0.21.1+2}"
 export PATH="$JDK/bin:$PATH"
@@ -50,7 +50,7 @@ SETUP="$OUT/WebsusCraft-Setup-$VERSION.exe"
 cp "$WORK/installer-stub.exe" "$SETUP"
 STUB_SIZE=$(stat -c %s "$WORK/installer-stub.exe")
 cat "$WORK/payload.zip" >> "$SETUP"
-printf 'WSC-PAYLOAD-0031' >> "$SETUP"
+printf 'WSC-PAYLOAD-0032' >> "$SETUP"
 perl -e 'print pack("q<", $ARGV[0])' "$STUB_SIZE" >> "$SETUP"
 
 echo "== portable zip"

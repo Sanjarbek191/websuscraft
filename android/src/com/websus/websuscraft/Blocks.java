@@ -442,7 +442,7 @@ public final class Blocks {
             if (SIDE[id] != null) SIDE[id] = smooth(SIDE[id]);
             if (TOP[id] != null && TOP[id] != SIDE[id]) TOP[id] = smooth(TOP[id]);
         }
-        }
+    }
 
 
     // ------------------------------------------------------------ ground

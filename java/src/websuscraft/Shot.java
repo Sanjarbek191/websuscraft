@@ -14,6 +14,9 @@ public final class Shot {
         if (!out.exists() && !out.mkdirs()) throw new IllegalStateException("papka yaratilmadi: " + dir);
 
         Lang.current = Lang.LOTIN;
+        Game.skipAutoLoad = true;
+        // Shots must not touch the player's real save folder.
+        SaveGame.root = new File("build/shot-save");
 
         Game intro = new Game();
         intro.state = Game.INTRO;
@@ -31,6 +34,12 @@ public final class Shot {
         title.qualityLevel = qualityLevel;
         save(title, new File(out, "title.png"));
 
+        Game titleContinue = new Game();
+        titleContinue.state = Game.TITLE;
+        titleContinue.forceContinue = true;
+        titleContinue.qualityLevel = qualityLevel;
+        save(titleContinue, new File(out, "title-continue.png"));
+
         Game mode = new Game();
         mode.state = Game.MODE;
         mode.mode = Game.SURVIVAL;
@@ -47,6 +56,27 @@ public final class Shot {
         settings.state = Game.SETTINGS;
         settings.qualityLevel = qualityLevel;
         save(settings, new File(out, "settings.png"));
+
+        Game pause = new Game();
+        pause.mode = Game.SURVIVAL;
+        pause.newWorld(20251210L);
+        pause.state = Game.PAUSE;
+        pause.qualityLevel = qualityLevel;
+        save(pause, new File(out, "pause.png"));
+
+        Game saved = new Game();
+        saved.mode = Game.SURVIVAL;
+        saved.newWorld(20251210L);
+        saved.state = Game.PLAY;
+        saved.saveWorld();
+        saved.qualityLevel = qualityLevel;
+        save(saved, new File(out, "saved.png"));
+
+        Game settingsGraphics = new Game();
+        settingsGraphics.state = Game.SETTINGS;
+        settingsGraphics.settingsPage = 0;
+        settingsGraphics.qualityLevel = qualityLevel;
+        save(settingsGraphics, new File(out, "settings-graphics.png"));
 
         Game inv = new Game();
         inv.mode = Game.SURVIVAL;

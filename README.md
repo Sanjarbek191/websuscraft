@@ -28,6 +28,7 @@
 | 🌐 | **4 til** | O'zbek (lotin), o'zbek (kirill), rus, ingliz |
 | 💬 | **Komandalar** | `/gamemode`, `/give`, `/tp`, `/time`, `/seed`, `/heal` va boshqalar |
 | 🖥️ | **Multiplayer** | LAN va IP orqali birga o'ynash |
+| 💾 | **Saqlash va pauza** | Har 30 sekundda avtosaqlash, `Esc` pauza menyusi, "Davom etish" |
 
 ---
 
@@ -35,12 +36,12 @@
 
 ### 1. Yuklab olish
 
-3.3.0 versiyasini bu yerdan oling: **[Releases v3.3.0](../../releases/tag/v3.3.0)**
+3.4.0 versiyasini bu yerdan oling: **[Releases v3.4.0](../../releases/tag/v3.4.0)**
 
-- **`WebsusCraft-Setup-3.3.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
-- **`WebsusCraft-3.3.0-portable.zip`** — o'rnatmasdan ishlatish uchun
-- **`WebsusCraft-3.3.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
-- **`WebsusCraft-3.3.0.apk`** — Android telefon yoki planshet uchun
+- **`WebsusCraft-Setup-3.4.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
+- **`WebsusCraft-3.4.0-portable.zip`** — o'rnatmasdan ishlatish uchun
+- **`WebsusCraft-3.4.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
+- **`WebsusCraft-3.4.0.apk`** — Android telefon yoki planshet uchun
 
 ### 2. Ishga tushirish
 

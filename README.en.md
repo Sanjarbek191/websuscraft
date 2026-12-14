@@ -28,6 +28,7 @@
 | 🌐 | **4 languages** | Uzbek (Latin), Uzbek (Cyrillic), Russian, English |
 | 💬 | **Commands** | `/gamemode`, `/give`, `/tp`, `/time`, `/seed`, `/heal` and more |
 | 🖥️ | **Multiplayer** | Play over LAN or by IP |
+| 💾 | **Saves and pause** | Autosave every 30 seconds, `Esc` pause menu, "Continue" |
 
 ---
 
@@ -35,12 +36,12 @@
 
 ### 1. Download
 
-Download 3.3.0: **[Releases v3.3.0](../../releases/tag/v3.3.0)**
+Download 3.4.0: **[Releases v3.4.0](../../releases/tag/v3.4.0)**
 
-- **`WebsusCraft-Setup-3.3.0.exe`** — installer (recommended)
-- **`WebsusCraft-3.3.0-portable.zip`** — no install needed
-- **`WebsusCraft-3.3.0.jar`** — for your own Java 17 runtime
-- **`WebsusCraft-3.3.0.apk`** — for an Android phone or tablet
+- **`WebsusCraft-Setup-3.4.0.exe`** — installer (recommended)
+- **`WebsusCraft-3.4.0-portable.zip`** — no install needed
+- **`WebsusCraft-3.4.0.jar`** — for your own Java 17 runtime
+- **`WebsusCraft-3.4.0.apk`** — for an Android phone or tablet
 
 ### 2. Run
 

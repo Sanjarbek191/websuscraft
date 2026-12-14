@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/java/src/websuscraft"
 DST="$ROOT/android/src/com/websus/websuscraft"
 
-for f in World Blocks ChunkMesh Player TexAtlas; do
+for f in World Blocks ChunkMesh Player TexAtlas SaveGame; do
   sed 's/^package websuscraft;/package com.websus.websuscraft;/' "$SRC/$f.java" > "$DST/$f.java"
   echo "wrote android/.../$f.java"
 done

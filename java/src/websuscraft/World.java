@@ -60,6 +60,8 @@ public final class World {
     public final long seed;
 
     private final Map<Long, Chunk> chunks = new HashMap<>();
+    /** Blocks the player changed, per chunk: key = (y << 8) | (z << 4) | x. */
+    public final Map<Long, Map<Integer, Integer>> edits = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, List<int[]>> pending = new ConcurrentHashMap<>();
     private final List<Chunk> dirty = new ArrayList<>();
     private final List<Chunk> near = new ArrayList<>();
@@ -126,6 +128,7 @@ public final class World {
             }
             computeTop(c);
         }
+        if (applyEdits(c)) computeTop(c);
         chunks.put(k, c);
         cached = c;
         dirty.add(c);
@@ -184,6 +187,7 @@ public final class World {
         int lx = x & 15, lz = z & 15;
         if (c.at(lx, y, lz) == id) return;
         c.put(lx, y, lz, id);
+        recordEdit(x, y, z, id);
         c.visDirty = true;
         if (!dirty.contains(c)) dirty.add(c);
         refreshTop(c, lx, lz);
@@ -191,6 +195,43 @@ public final class World {
         markDirty(x + 1, z);
         markDirty(x, z - 1);
         markDirty(x, z + 1);
+    }
+
+    /** Remembers one changed block for the save file. */
+    private void recordEdit(int x, int y, int z, int id) {
+        if (y < 0 || y >= H) return;
+        Long k = key(x >> 4, z >> 4);
+        Map<Integer, Integer> m = edits.get(k);
+        if (m == null) {
+            m = new java.util.concurrent.ConcurrentHashMap<>();
+            edits.put(k, m);
+        }
+        m.put((y << 8) | ((z & 15) << 4) | (x & 15), id);
+    }
+
+    /** Adds a saved change without touching a loaded chunk. */
+    public void addEdit(int x, int y, int z, int id) {
+        recordEdit(x, y, z, id);
+        Chunk c = chunks.get(key(x >> 4, z >> 4));
+        if (c != null) {
+            c.put(x & 15, y, z & 15, id);
+            c.visDirty = true;
+            if (!dirty.contains(c)) dirty.add(c);
+            refreshTop(c, x & 15, z & 15);
+        }
+    }
+
+    /** Writes the saved changes of one chunk into it. True when any apply. */
+    private boolean applyEdits(Chunk c) {
+        Map<Integer, Integer> m = edits.get(key(c.cx, c.cz));
+        if (m == null || m.isEmpty()) return false;
+        for (Map.Entry<Integer, Integer> e : m.entrySet()) {
+            int idx = e.getKey();
+            int lx = idx & 15, lz = (idx >> 4) & 15, y = idx >> 8;
+            if (y < 0 || y >= H) continue;
+            c.put(lx, y, lz, e.getValue());
+        }
+        return true;
     }
 
     private void markDirty(int x, int z) {
@@ -301,6 +342,7 @@ public final class World {
     private void install(Chunk c) {
         long k = key(c.cx, c.cz);
         if (chunks.containsKey(k)) return;
+        if (applyEdits(c)) computeTop(c);
         chunks.put(k, c); cached = c; dirty.add(c);
         int[][] nb = {{c.cx - 1, c.cz}, {c.cx + 1, c.cz}, {c.cx, c.cz - 1}, {c.cx, c.cz + 1}};
         for (int[] n : nb) { Chunk o = chunks.get(key(n[0], n[1])); if (o != null && !o.visDirty) { o.visDirty = true; dirty.add(o); } }

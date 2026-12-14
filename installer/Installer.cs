@@ -147,7 +147,7 @@ static class Installer
 
         public SetupForm()
         {
-            Text = "WebsusCraft 3.3.0 - O'rnatish";
+            Text = "WebsusCraft 3.4.0 - O'rnatish";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -158,7 +158,7 @@ static class Installer
             Font = new Font("Segoe UI", 10f);
 
             Label title = new Label();
-            title.Text = "WebsusCraft 3.3.0";
+            title.Text = "WebsusCraft 3.4.0";
             title.Font = new Font("Segoe UI", 16f, FontStyle.Bold);
             title.ForeColor = Color.FromArgb(140, 220, 140);
             title.SetBounds(24, 18, 400, 34);

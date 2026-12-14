@@ -23,10 +23,16 @@ public final class Main {
         }
         System.setProperty("sun.java2d.opengl", "false");
         SwingUtilities.invokeLater(() -> {
-            JFrame frame = new JFrame("WebsusCraft - Java nashri 3.3.0");
+            JFrame frame = new JFrame("WebsusCraft - Java nashri 3.4.0");
             Game game = new Game();
             game.fullscreenAction = () -> toggleFullscreen(frame);
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowClosing(java.awt.event.WindowEvent e) {
+                    game.saveOnExit();
+                }
+            });
             frame.setContentPane(game);
             frame.setMinimumSize(new Dimension(Game.RW, Game.RH));
             Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();

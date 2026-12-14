@@ -141,6 +141,17 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private double hungerTimer = 0, regenTimer = 0, damageTimer = 0, posTimer = 0;
     private double hurtFlash = 0, introT = 0, moveDist = 0, evictTimer = 0;
 
+    /** Folder name of the single player save. */
+    public static final String WORLD_NAME = "dunyo";
+    private static final double AUTO_SAVE_SECONDS = 30;
+    private double autoSaveTimer = 0, savedToast = 0;
+    private boolean inGame = false;
+    private boolean saving = false;
+    /** Shot tool: show the Continue button as enabled. */
+    public boolean forceContinue = false;
+    /** Shot and bench tools: do not read the player's save. */
+    public static boolean skipAutoLoad = false;
+
     private final BufferedImage frame = new BufferedImage(RW, RH, BufferedImage.TYPE_INT_RGB);
     private BufferedImage dirtBg;
 
@@ -208,9 +219,12 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         loadSettings();
         makeRenderer();
         Sounds.volume = soundVolume;
-        newWorld(seed);
+        if (skipAutoLoad || !loadSavedWorld()) newWorld(seed);
         state = firstRun ? INTRO : TITLE;
         if (state == TITLE) startMusic();
+        if (!skipAutoLoad) {
+            Runtime.getRuntime().addShutdownHook(new Thread(this::saveOnExit, "wsc-save"));
+        }
     }
 
     private boolean firstRun = true;
@@ -342,10 +356,13 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     private void loadSettings() {
         File cfg = new File("options.txt");
         if (!cfg.isFile()) return;
-        try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist": renderDist = clampInt(Integer.parseInt(v), 2, 16); break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
+        try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist":
+                        renderDistChunks = clampInt(Integer.parseInt(v), 2, 16);
+                        renderDist = renderDistChunks;
+                        break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
                     case "key0": keyBindings[0] = Integer.parseInt(v); break;                    case "key1": keyBindings[1] = Integer.parseInt(v); break;                    case "key2": keyBindings[2] = Integer.parseInt(v); break;                    case "key3": keyBindings[3] = Integer.parseInt(v); break;                    case "key4": keyBindings[4] = Integer.parseInt(v); break;                    case "key5": keyBindings[5] = Integer.parseInt(v); break;                    case "key6": keyBindings[6] = Integer.parseInt(v); break;                    case "key7": keyBindings[7] = Integer.parseInt(v); break;                    case "key8": keyBindings[8] = Integer.parseInt(v); break;                    case "key9": keyBindings[9] = Integer.parseInt(v); break;                    case "key10": keyBindings[10] = Integer.parseInt(v); break;                case "key11": keyBindings[11] = Integer.parseInt(v); break;                case "key12": keyBindings[12] = Integer.parseInt(v); break;                }            }        } catch (Exception e) {            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());        }    }
 
-    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDist).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
+    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDistChunks).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
 
     private float[] parseFloat3(String json, String key) {
         String pattern = "\"" + key + "\": [";
@@ -480,7 +497,10 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     case "lang": Lang.current = clampInt(Integer.parseInt(v), 0, 3); break;
                     case "name": if (!v.isEmpty()) playerName = v; break;
                     case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;
-                    case "dist": renderDistChunks = clampInt(Integer.parseInt(v), 4, 16); break;
+                    case "dist":
+                        renderDistChunks = clampInt(Integer.parseInt(v), 2, 16);
+                        renderDist = renderDistChunks;
+                        break;
                     case "vsync": vsync = v.equals("1"); break;
                     case "fps": fpsCap = Integer.parseInt(v); break;
                     case "particles": particles = clampInt(Integer.parseInt(v), 0, 2); break;
@@ -627,6 +647,14 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         tickChat(dt);
         handleNet();
         updateParticles(dt);
+        if (savedToast > 0) savedToast -= dt;
+        if (inGame && (state == PLAY || state == PAUSE || state == INVENTORY)) {
+            autoSaveTimer += dt;
+            if (autoSaveTimer >= AUTO_SAVE_SECONDS) {
+                autoSaveTimer = 0;
+                saveWorld();
+            }
+        }
         if (state == INTRO) {
             introT += dt;
             if (introT > 3.0) afterIntro();
@@ -1048,7 +1076,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     private void drawTitle(Graphics2D g) {
         text(g, "WebsusCraft", RW / 2, 100, 52, 0xEDEDED, true);
-        text(g, "Java nashri 3.3.0", RW / 2, 124, 14, 0xAFAFAF, true);
+        text(g, "Java nashri 3.4.0", RW / 2, 124, 14, 0xAFAFAF, true);
 
         Graphics2D gg = (Graphics2D) g.create();
         gg.translate(RW / 2 + 170, 78);
@@ -1061,13 +1089,18 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         gg.dispose();
 
         String[] labels = {
-            Lang.t(Lang.TITLE_NEW), Lang.t(Lang.TITLE_MP), Lang.t(Lang.TITLE_SETTINGS),
-            Lang.t(Lang.TITLE_LANG), Lang.t(Lang.TITLE_QUIT)
+            Lang.t(Lang.TITLE_CONTINUE), Lang.t(Lang.TITLE_NEW), Lang.t(Lang.TITLE_MP),
+            Lang.t(Lang.TITLE_SETTINGS), Lang.t(Lang.TITLE_QUIT)
         };
+        boolean canContinue = hasSave();
         for (int i = 0; i < labels.length; i++) {
             button(g, titleB[i], labels[i], titleB[i].contains(mouseX, mouseY));
+            if (i == 0 && !canContinue) {
+                g.setColor(new Color(0, 0, 0, 120));
+                g.fillRect(titleB[i].x, titleB[i].y, titleB[i].width, titleB[i].height);
+            }
         }
-        text(g, "WebsusCraft 3.3.0", 6, RH - 8, 12, 0xD0D0D0, false);
+        text(g, "WebsusCraft 3.4.0", 6, RH - 8, 12, 0xD0D0D0, false);
         text(g, Lang.LANGS[Lang.current], RW - 90, RH - 8, 12, 0xD0D0D0, true);
     }
 
@@ -1167,7 +1200,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             };
             String[] gvalues = {
                 (int) Math.round(baseFov) + "",
-                renderDist + " chunk",
+                renderDistChunks + " chunk",
                 fullscreen ? Lang.t(Lang.ON) : Lang.t(Lang.OFF),
                 fpsCap == 0 ? "∞" : fpsCap + "",
                 particles == 0 ? Lang.t(Lang.HINT_MINIMAL) : particles == 1 ? Lang.t(Lang.HINT_MEDIUM) : Lang.t(Lang.HINT_MANY),
@@ -1315,7 +1348,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         g.fillRect(0, 0, RW, RH);
         text(g, Lang.t(Lang.PAUSE_TITLE), RW / 2, 92, 24, 0xEDEDED, true);
         String[] labels = {
-            Lang.t(Lang.RESUME), Lang.t(Lang.INVENTORY), Lang.t(Lang.SETTINGS_TITLE),
+            Lang.t(Lang.RESUME), Lang.t(Lang.SAVE_BUTTON), Lang.t(Lang.SETTINGS_TITLE),
             Lang.t(Lang.MAIN_MENU), Lang.t(Lang.QUIT)
         };
         for (int i = 0; i < labels.length; i++) {
@@ -1528,6 +1561,15 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 int bubbles = (int) Math.ceil(air / 2.0);
                 for (int i = 0; i < bubbles; i++) drawBubble(g, RW / 2 + 91 - i * 18 - 9, barY - 54);
             }
+        }
+
+        if (savedToast > 0) {
+            String saved = Lang.t(Lang.SAVED_TOAST);
+            g.setFont(font(13));
+            int tw = g.getFontMetrics().stringWidth(saved);
+            g.setColor(new Color(0, 0, 0, 140));
+            g.fillRect(RW / 2 - tw / 2 - 6, 12, tw + 12, 20);
+            text(g, saved, RW / 2, 27, 13, 0x9CE89C, true);
         }
 
         text(g, Lang.t(MODE_KEY[mode]), 8, 20, 13, 0xFFFFFF, false);
@@ -1963,6 +2005,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         keys.add(k);
         if (k == KeyEvent.VK_ESCAPE) {
             if (state == PLAY) {
+                saveWorld();
                 state = PAUSE;
                 release();
             } else if (state == PAUSE || state == INVENTORY) {
@@ -2078,16 +2121,17 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (state == TITLE) {
             for (int i = 0; i < titleB.length; i++) {
                 if (!titleB[i].contains(gx, gy)) continue;
-                if (i == 0) state = MODE;
-                else if (i == 1) state = MULTIPLAYER;
-                else if (i == 2) {
+                if (i == 0) {
+                    if (hasSave()) continueWorld();
+                } else if (i == 1) {
+                    state = MODE;
+                } else if (i == 2) {
+                    state = MULTIPLAYER;
+                } else if (i == 3) {
                     settingsBack = TITLE;
                     state = SETTINGS;
-                } else if (i == 3) {
-                    langBackTo = TITLE;
-                    state = LANG;
                 } else {
-                    saveConfig();
+                    saveOnExit();
                     System.exit(0);
                 }
                 return;
@@ -2156,14 +2200,16 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     state = PLAY;
                     grab();
                 } else if (i == 1) {
-                    state = INVENTORY;
+                    saveWorld();
                 } else if (i == 2) {
                     settingsBack = PAUSE;
                     state = SETTINGS;
                 } else if (i == 3) {
+                    saveWorld();
                     leaveWorld();
                 } else {
-                    saveConfig();
+                    saveWorld();
+                    saveOnExit();
                     System.exit(0);
                 }
                 return;
@@ -2253,7 +2299,10 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             case 0: // Graphics
                 switch (i) {
                     case 0: baseFov = clampD(baseFov + dir * 5, 30, 110); fov = baseFov * zoom; break;
-                    case 1: renderDist = clampInt(renderDist + dir * 2, 2, 16); break;
+                    case 1:
+                        renderDistChunks = clampInt(renderDistChunks + dir * 2, 2, 16);
+                        renderDist = renderDistChunks;
+                        break;
                     case 2: fullscreen = !fullscreen; break;
                     case 3: fpsCap += dir; if (fpsCap < 0) fpsCap = 0; if (fpsCap > 120) fpsCap = 120; break;
                     case 4: particles = clampInt(particles + dir, 0, 2); break;
@@ -2324,20 +2373,125 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         newWorld(s);
         resetInventory();
         saveConfig();
+        inGame = true;
+        autoSaveTimer = 0;
+        saveWorld();
         state = PLAY;
         startMusic();
         grab();
     }
 
     private void leaveWorld() {
+        saveWorld();
         if (net != null) {
             net.close();
             net = null;
         }
         others.clear();
         release();
+        inGame = false;
         state = TITLE;
         startMusic();
+    }
+
+    // --------------------------------------------------------------- saving
+
+    /** True when the last world can be continued. */
+    public boolean hasSave() {
+        return forceContinue || SaveGame.exists(WORLD_NAME);
+    }
+
+    /** Copies the current game state into save data. */
+    private SaveGame.Data saveData() {
+        SaveGame.Data d = new SaveGame.Data();
+        d.seed = seed;
+        d.mode = mode;
+        d.dayTime = dayTime;
+        d.x = player.x;
+        d.y = player.y;
+        d.z = player.z;
+        d.yaw = player.yaw;
+        d.pitch = player.pitch;
+        d.flying = flying;
+        d.health = health;
+        d.hunger = hunger;
+        d.air = air;
+        d.slot = slot;
+        d.hotbar = hotbar.clone();
+        d.counts = counts.clone();
+        return d;
+    }
+
+    /** Writes the world at once and shows "Saqlandi". */
+    public boolean saveWorld() {
+        if (world == null || saving) return false;
+        saving = true;
+        try {
+            // One save at a time: the timer, Esc and the exit hook must not mix.
+            synchronized (SaveGame.class) {
+                boolean ok = SaveGame.save(WORLD_NAME, saveData(), world);
+                if (ok) {
+                    savedToast = 2.5;
+                    autoSaveTimer = 0;
+                } else {
+                    addChat(Lang.t(Lang.SAVE_FAIL) + SaveGame.worldDir(WORLD_NAME));
+                }
+                return ok;
+            }
+        } finally {
+            saving = false;
+        }
+    }
+
+    /** Saves on window close and on exit, if a world is open. */
+    public void saveOnExit() {
+        if (!inGame && state != PLAY && state != PAUSE && state != INVENTORY) return;
+        saveWorld();
+        saveConfig();
+    }
+
+    /** Reads the last save into a fresh world. False when there is none. */
+    public boolean loadSavedWorld() {
+        if (!SaveGame.exists(WORLD_NAME)) return false;
+        try {
+            SaveGame.Data d = SaveGame.readLevel(WORLD_NAME);
+            World w = new World(d.seed);
+            SaveGame.readEdits(WORLD_NAME, w);
+            world = w;
+            seed = d.seed;
+            mode = Math.max(0, Math.min(2, d.mode));
+            dayTime = d.dayTime;
+            player.x = d.x;
+            player.y = d.y;
+            player.z = d.z;
+            player.yaw = d.yaw;
+            player.pitch = d.pitch;
+            player.vy = 0;
+            flying = d.flying;
+            health = d.health;
+            hunger = d.hunger;
+            air = d.air;
+            slot = Math.max(0, Math.min(8, d.slot));
+            for (int i = 0; i < 9; i++) {
+                hotbar[i] = d.hotbar[i] > 0 && d.hotbar[i] < Blocks.COUNT ? d.hotbar[i] : Blocks.AIR;
+                counts[i] = Math.max(0, d.counts[i]);
+            }
+            inGame = true;
+            autoSaveTimer = 0;
+            return true;
+        } catch (Exception e) {
+            addChat(Lang.t(Lang.LOAD_FAIL));
+            System.err.println("Dunyo yuklanmadi: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Main menu "Davom etish": opens the last save. */
+    private void continueWorld() {
+        if (!loadSavedWorld()) return;
+        state = PLAY;
+        startMusic();
+        grab();
     }
 
     @Override

@@ -38,7 +38,9 @@ public final class Lang {
             C_CHAT_HELP = 102, C_ZERO = 103, C_DAY = 104, C_NIGHT = 105, C_LEFT = 106,
             C_WELCOME = 107, INV_NONE = 108,
             INV_TAB_ALL = 109, INV_TAB_NATURAL = 110, INV_TAB_WOOD = 111, INV_TAB_ORE = 112,
-            INV_TAB_BUILD = 113, INV_TAB_WOOL = 114, INV_TAB_ITEM = 115;
+            INV_TAB_BUILD = 113, INV_TAB_WOOL = 114, INV_TAB_ITEM = 115,
+            TITLE_CONTINUE = 116, SAVE_BUTTON = 117, SAVED_TOAST = 118, SAVE_FAIL = 119,
+            LOAD_FAIL = 120;
 
     private static final String[][] T = new String[4][160];
 
@@ -118,6 +120,14 @@ public final class Lang {
         set(INV_TAB_BUILD, "Qurilish", "Қурилиш", "Стройка", "Building");
         set(INV_TAB_WOOL, "Jun", "Жун", "Шерсть", "Wool");
         set(INV_TAB_ITEM, "Narsalar", "Нарсалар", "Предметы", "Items");
+        set(TITLE_CONTINUE, "Davom etish", "Давом этиш", "Продолжить", "Continue");
+        set(SAVE_BUTTON, "Saqlash", "Сақлаш", "Сохранить", "Save");
+        set(SAVED_TOAST, "Saqlandi", "Сақланди", "Сохранено", "Saved");
+        set(SAVE_FAIL, "Saqlanmadi: ", "Сақланмади: ", "Не сохранено: ", "Save failed: ");
+        set(LOAD_FAIL, "Saqlangan dunyo o'qilmadi, yangi dunyo ochildi",
+                "Сақланган дунё ўқилмади, янги дунё очилди",
+                "Сохранённый мир не прочитан, открыт новый мир",
+                "The saved world could not be read, a new world started");
         set(CHOSEN, "Tanlangan", "Танланган", "Выбрано", "Selected");
         set(SERVER_OPEN, "Server ochiq, port ", "Сервер очиқ, порт ", "Сервер открыт, порт ", "Server open, port ");
         set(SERVER_JOINED, "Ulandi", "Уланди", "Подключено", "Connected");
