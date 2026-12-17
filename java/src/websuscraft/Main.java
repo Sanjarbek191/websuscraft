@@ -23,7 +23,7 @@ public final class Main {
         }
         System.setProperty("sun.java2d.opengl", "false");
         SwingUtilities.invokeLater(() -> {
-            JFrame frame = new JFrame("WebsusCraft - Java nashri 3.4.0");
+            JFrame frame = new JFrame("WebsusCraft - Java nashri " + Game.VERSION);
             Game game = new Game();
             game.fullscreenAction = () -> toggleFullscreen(frame);
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

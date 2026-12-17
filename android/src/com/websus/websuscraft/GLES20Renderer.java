@@ -26,9 +26,12 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     private volatile long pendingSeed = Long.MIN_VALUE;
     /** Block that the Qo'yish button places. */
     public volatile int buildBlock = Blocks.GRASS;
-    private static final int RADIUS_CHUNKS = 4;
-    private static final float FOG_NEAR = 42f;
-    private static final float FOG_FAR = 86f;
+    /** Render distance in chunks, set by the settings window (2..8). */
+    public volatile int renderDistChunks = 4;
+    /** Field of view in degrees, set by the settings window (60..110). */
+    public volatile float fov = 75f;
+    private float aspect = 1f;
+    private boolean projDirty = true;
     private static final float[] SKY = {0.55f, 0.75f, 1.0f, 1f};
     private static final float[] WATER_FOG = {0.07f, 0.2f, 0.36f, 1f};
 
@@ -114,15 +117,40 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         GLES20.glEnable(GLES20.GL_CULL_FACE);
         GLES20.glCullFace(GLES20.GL_BACK);
         GLES20.glClearColor(SKY[0], SKY[1], SKY[2], 1f);
-        world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
+        world.asyncRequest(player.x, player.z, clampDist());
         Log.i(TAG, "GL created, seed=" + seed + " spawn y=" + player.y);
     }
 
     @Override
     public void onSurfaceChanged(GL10 gl, int width, int height) {
         GLES20.glViewport(0, 0, width, height);
-        float aspect = height == 0 ? 1f : (float) width / height;
-        Matrix.perspectiveM(proj, 0, 75f, aspect, 0.1f, 300f);
+        aspect = height == 0 ? 1f : (float) width / height;
+        updateProjection();
+    }
+
+    /** Render distance clamped to the supported range. */
+    public int clampDist() {
+        int d = renderDistChunks;
+        if (d < 2) d = 2;
+        if (d > 8) d = 8;
+        return d;
+    }
+
+    /** Sets the field of view, clamped to 60..110 degrees. */
+    public void setFov(float deg) {
+        fov = Math.max(60f, Math.min(110f, deg));
+        projDirty = true;
+    }
+
+    public void setRenderDistChunks(int d) {
+        renderDistChunks = Math.max(2, Math.min(8, d));
+    }
+
+    /** Rebuilds the projection matrix after a FOV or render distance change. */
+    public void updateProjection() {
+        float f = Math.max(60f, Math.min(110f, fov));
+        Matrix.perspectiveM(proj, 0, f, aspect, 0.1f, Math.max(200f, clampDist() * World.CHUNK + 60f));
+        projDirty = false;
     }
 
     @Override
@@ -150,6 +178,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             Log.i(TAG, logLine.toString());
         }
 
+        if (projDirty) updateProjection();
         applyPendingSeed();
         updatePlayer(dt);
         streamChunks();
@@ -219,8 +248,10 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             float fg = (((bf >> 8) & 255) / 255f + SKY[1]) * 0.5f;
             float fb = ((bf & 255) / 255f + SKY[2]) * 0.5f;
             GLES20.glUniform4f(uFogColor, fr, fg, fb, 1f);
-            GLES20.glUniform1f(uFogNear, FOG_NEAR);
-            GLES20.glUniform1f(uFogFar, FOG_FAR);
+            float fogFar = clampDist() * World.CHUNK - 6f;
+            if (fogFar < 24f) fogFar = 24f;
+            GLES20.glUniform1f(uFogNear, fogFar * 0.55f);
+            GLES20.glUniform1f(uFogFar, fogFar);
         }
         GLES20.glUniform1f(uCols, TexAtlas.COLS);
         GLES20.glUniform1f(uRows, TexAtlas.ROWS);
@@ -329,7 +360,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         meshes.clear();
         meshVersion.clear();
         spawnOnLand();
-        world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
+        world.asyncRequest(player.x, player.z, clampDist());
         Log.i(TAG, "new world seed=" + seed + " spawn=" + (int) player.x + "," + (int) player.z);
     }
 
@@ -455,20 +486,21 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     }
 
     private void streamChunks() {
-        world.asyncRequest(player.x, player.z, RADIUS_CHUNKS);
+        int rd = clampDist();
+        world.asyncRequest(player.x, player.z, rd);
         world.asyncTick(16);
         world.buildVis(4);
         if (++frameN % 120 == 0) evictDue = true;
         if (evictDue) {
             evictDue = false;
-            world.evict(player.x, player.z, RADIUS_CHUNKS);
+            world.evict(player.x, player.z, rd);
         }
 
         int pcx = (int) Math.floor(player.x / World.CHUNK);
         int pcz = (int) Math.floor(player.z / World.CHUNK);
         int budget = 3;
-        for (int dz = -RADIUS_CHUNKS; dz <= RADIUS_CHUNKS && budget > 0; dz++) {
-            for (int dx = -RADIUS_CHUNKS; dx <= RADIUS_CHUNKS && budget > 0; dx++) {
+        for (int dz = -rd; dz <= rd && budget > 0; dz++) {
+            for (int dx = -rd; dx <= rd && budget > 0; dx++) {
                 long k = World.key(pcx + dx, pcz + dz);
                 World.Chunk c = world.loaded(pcx + dx, pcz + dz);
                 if (c == null || c.visDirty) continue;
@@ -488,7 +520,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
                 }
             }
         }
-        int limit = RADIUS_CHUNKS + 2;
+        int limit = rd + 2;
         Iterator<Map.Entry<Long, Entry>> it = meshes.entrySet().iterator();
         while (it.hasNext()) {
             long k = it.next().getKey();

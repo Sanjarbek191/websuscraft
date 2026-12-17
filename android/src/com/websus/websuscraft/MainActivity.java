@@ -2,6 +2,9 @@ package com.websus.websuscraft;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.os.Handler;
@@ -26,6 +29,10 @@ public class MainActivity extends Activity {
     private GLSurfaceView glView;
     private GLES20Renderer renderer;
     private TextView infoText;
+    private Button seedButton, pauseButton, jumpButton, destroyButton, placeButton, inventoryButton;
+    private SharedPreferences prefs;
+    private float dragSensitivity = 0.005f;
+    private int soundPercent = 70;
     private final ImageButton[] hotbarButtons = new ImageButton[9];
     private final int[] HOTBAR = {
         Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
@@ -52,6 +59,7 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         renderer = new GLES20Renderer();
+        loadPrefs();
         glView = new GLSurfaceView(this);
         glView.setEGLContextClientVersion(2);
         glView.setRenderer(renderer);
@@ -84,7 +92,7 @@ public class MainActivity extends Activity {
         this.infoText = infoText;
 
         // Seed button (top left): type a seed and start that world.
-        Button seedButton = new Button(this);
+        seedButton = new Button(this);
         seedButton.setText("Seed");
         seedButton.setTextSize(14);
         seedButton.setMinWidth(dp(64));
@@ -97,7 +105,7 @@ public class MainActivity extends Activity {
         root.addView(seedButton, seedLp);
 
         // Pause button (top right): opens the large pause menu.
-        Button pauseButton = new Button(this);
+        pauseButton = new Button(this);
         pauseButton.setText("II");
         pauseButton.setTextSize(20);
         pauseButton.setMinWidth(dp(64));
@@ -116,11 +124,11 @@ public class MainActivity extends Activity {
                 if (renderer != null && renderer.player != null && renderer.world != null) {
                     int f = (int) renderer.fpsEma;
                     int b = renderer.selectedBlock;
-                    String blockName = b >= 0 && b < Blocks.NAME.length ? Blocks.NAME[b] : "--";
+                    String blockName = b >= 0 && b < Blocks.COUNT ? Lang.block(b) : "--";
                     int biome = renderer.world.biomeAt(
                             (int) Math.floor(renderer.player.x), (int) Math.floor(renderer.player.z));
                     String biomeName = biome >= 0 && biome < World.BIOME_COUNT
-                            ? World.BIOME_NAMES[0][biome] : "--";
+                            ? World.BIOME_NAMES[Lang.current][biome] : "--";
                     infoText.setText("FPS: " + f + " / Seed: " + renderer.seed
                             + " / Biom: " + biomeName + " / " + blockName);
                 }
@@ -139,8 +147,9 @@ public class MainActivity extends Activity {
         root.addView(joy, joyLp);
 
         // Jump button (bottom-right, large)
-        Button jump = new Button(this);
-        jump.setText("Sakrash");
+        jumpButton = new Button(this);
+        Button jump = jumpButton;
+        jump.setText(Lang.t(Lang.JUMP));
         jump.setTextSize(18);
         jump.setMinimumWidth(dp(110));
         jump.setMinimumHeight(dp(56));
@@ -159,8 +168,9 @@ public class MainActivity extends Activity {
         root.addView(jump, jumpLp);
 
         // Destroy button (bottom-right, above jump)
-        Button destroy = new Button(this);
-        destroy.setText("Sindirish");
+        destroyButton = new Button(this);
+        Button destroy = destroyButton;
+        destroy.setText(Lang.t(Lang.DESTROY));
         destroy.setTextSize(18);
         destroy.setMinimumWidth(dp(110));
         destroy.setMinimumHeight(dp(56));
@@ -179,8 +189,9 @@ public class MainActivity extends Activity {
         root.addView(destroy, destroyLp);
 
         // Place button (bottom-right, above destroy)
-        Button place = new Button(this);
-        place.setText("Qo'yish");
+        placeButton = new Button(this);
+        Button place = placeButton;
+        place.setText(Lang.t(Lang.PLACE));
         place.setTextSize(18);
         place.setMinimumWidth(dp(110));
         place.setMinimumHeight(dp(56));
@@ -217,7 +228,7 @@ public class MainActivity extends Activity {
             b.setOnClickListener(v -> {
                 hotbarSlot = index;
                 renderer.buildBlock = HOTBAR[index];
-                Toast.makeText(this, "Blok: " + Blocks.NAME[HOTBAR[index]], Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Lang.t(Lang.BLOCK_PREFIX) + Lang.block(HOTBAR[index]), Toast.LENGTH_SHORT).show();
                 highlight(index);
             });
             hotbarButtons[i] = b;
@@ -232,8 +243,9 @@ public class MainActivity extends Activity {
 
         // Inventory button (above the hotbar, left of center): the full block
         // list, one touch picks a block for the marked hotbar slot.
-        Button inv = new Button(this);
-        inv.setText("Inventar");
+        inventoryButton = new Button(this);
+        Button inv = inventoryButton;
+        inv.setText(Lang.t(Lang.INVENTORY));
         inv.setTextSize(15);
         inv.setMinWidth(dp(96));
         inv.setMinHeight(dp(44));
@@ -259,8 +271,8 @@ public class MainActivity extends Activity {
                 if (action == MotionEvent.ACTION_MOVE && down && renderer.player != null) {
                     float dx = e.getX() - lastX;
                     float dy = e.getY() - lastY;
-                    renderer.player.yaw += dx * 0.005;
-                    renderer.player.pitch = clampPitch(renderer.player.pitch - dy * 0.005);
+                    renderer.player.yaw += dx * dragSensitivity;
+                    renderer.player.pitch = clampPitch(renderer.player.pitch - dy * dragSensitivity);
                     lastX = e.getX(); lastY = e.getY();
                     return true;
                 }
@@ -284,6 +296,39 @@ public class MainActivity extends Activity {
         bar.bringToFront();
 
         setContentView(root);
+        updateTexts();
+    }
+
+    /** Reads the saved Android settings and applies them. */
+    private void loadPrefs() {
+        prefs = getSharedPreferences("wsc_settings", MODE_PRIVATE);
+        renderer.setRenderDistChunks(prefs.getInt("dist", 4));
+        renderer.setFov(prefs.getFloat("fov", 75f));
+        dragSensitivity = prefs.getFloat("sens", 0.005f);
+        soundPercent = prefs.getInt("sound", 70);
+        Lang.current = prefs.getInt("lang", Lang.LOTIN);
+        if (Lang.current < 0 || Lang.current > 3) Lang.current = Lang.LOTIN;
+        applySound();
+    }
+
+    /** Applies the sound setting to the music stream volume. */
+    private void applySound() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int idx = Math.round(max * soundPercent / 100f);
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, idx, 0);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Refreshes the texts of the always-visible buttons after a language change. */
+    private void updateTexts() {
+        if (jumpButton != null) jumpButton.setText(Lang.t(Lang.JUMP));
+        if (destroyButton != null) destroyButton.setText(Lang.t(Lang.DESTROY));
+        if (placeButton != null) placeButton.setText(Lang.t(Lang.PLACE));
+        if (inventoryButton != null) inventoryButton.setText(Lang.t(Lang.INVENTORY));
     }
 
     /** Writes the world at once. */
@@ -305,14 +350,15 @@ public class MainActivity extends Activity {
         box.setPadding(dp(20), dp(16), dp(20), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("Pauza");
+        title.setText(Lang.t(Lang.PAUSE_TITLE));
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 0, 0, dp(12));
         box.addView(title);
 
         final AlertDialog[] holder = new AlertDialog[1];
-        String[] labels = {"Davom etish", "Saqlash", "Yangi dunyo", "Chiqish"};
+        String[] labels = {Lang.t(Lang.RESUME), Lang.t(Lang.SAVE_BUTTON),
+                Lang.t(Lang.SETTINGS_TITLE), Lang.t(Lang.NEW_WORLD), Lang.t(Lang.QUIT)};
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             Button b = new Button(this);
@@ -325,6 +371,9 @@ public class MainActivity extends Activity {
                 } else if (index == 1) {
                     saveGame(true);
                 } else if (index == 2) {
+                    holder[0].dismiss();
+                    showSettingsDialog(this::showPauseMenu);
+                } else if (index == 3) {
                     holder[0].dismiss();
                     showSeedDialog();
                 } else {
@@ -346,6 +395,177 @@ public class MainActivity extends Activity {
         holder[0] = dialog;
         dialog.setOnDismissListener(d -> glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY));
         dialog.show();
+    }
+
+    /** Settings window with large touch buttons: distance, FOV, sound, sensitivity, language. */
+    private void showSettingsDialog(Runnable onBack) {
+        glView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(16), dp(20), dp(16));
+
+        TextView title = new TextView(this);
+        title.setText(Lang.t(Lang.SETTINGS_TITLE));
+        title.setTextSize(22);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, dp(12));
+        box.addView(title);
+
+        final AlertDialog[] holder = new AlertDialog[1];
+
+        // Render distance
+        final int[] dist = {renderer.clampDist()};
+        final TextView[] distVal = new TextView[1];
+        stepperRow(box, Lang.t(Lang.DIST), dist[0] + " " + Lang.t(Lang.CHUNK_UNIT), distVal,
+                v -> {
+                    dist[0] = Math.max(2, dist[0] - 1);
+                    renderer.setRenderDistChunks(dist[0]);
+                    prefs.edit().putInt("dist", dist[0]).apply();
+                    distVal[0].setText(dist[0] + " " + Lang.t(Lang.CHUNK_UNIT));
+                },
+                v -> {
+                    dist[0] = Math.min(8, dist[0] + 1);
+                    renderer.setRenderDistChunks(dist[0]);
+                    prefs.edit().putInt("dist", dist[0]).apply();
+                    distVal[0].setText(dist[0] + " " + Lang.t(Lang.CHUNK_UNIT));
+                });
+
+        // Field of view 60..110
+        final float[] fovV = {Math.max(60f, Math.min(110f, renderer.fov))};
+        final TextView[] fovVal = new TextView[1];
+        stepperRow(box, Lang.t(Lang.FOV), ((int) fovV[0]) + "°", fovVal,
+                v -> {
+                    fovV[0] = Math.max(60f, fovV[0] - 5f);
+                    renderer.setFov(fovV[0]);
+                    prefs.edit().putFloat("fov", fovV[0]).apply();
+                    fovVal[0].setText(((int) fovV[0]) + "°");
+                },
+                v -> {
+                    fovV[0] = Math.min(110f, fovV[0] + 5f);
+                    renderer.setFov(fovV[0]);
+                    prefs.edit().putFloat("fov", fovV[0]).apply();
+                    fovVal[0].setText(((int) fovV[0]) + "°");
+                });
+
+        // Sound (music stream volume)
+        final int[] snd = {soundPercent};
+        final TextView[] sndVal = new TextView[1];
+        stepperRow(box, Lang.t(Lang.SOUND), snd[0] + "%", sndVal,
+                v -> {
+                    snd[0] = Math.max(0, snd[0] - 10);
+                    soundPercent = snd[0];
+                    applySound();
+                    prefs.edit().putInt("sound", snd[0]).apply();
+                    sndVal[0].setText(snd[0] + "%");
+                },
+                v -> {
+                    snd[0] = Math.min(100, snd[0] + 10);
+                    soundPercent = snd[0];
+                    applySound();
+                    prefs.edit().putInt("sound", snd[0]).apply();
+                    sndVal[0].setText(snd[0] + "%");
+                });
+
+        // Controls sensitivity 0.002..0.010
+        final float[] sensV = {dragSensitivity};
+        final TextView[] sensVal = new TextView[1];
+        stepperRow(box, Lang.t(Lang.SENS), String.format(java.util.Locale.US, "%.1f", sensV[0] * 1000f), sensVal,
+                v -> {
+                    sensV[0] = Math.max(0.002f, sensV[0] - 0.001f);
+                    dragSensitivity = sensV[0];
+                    prefs.edit().putFloat("sens", sensV[0]).apply();
+                    sensVal[0].setText(String.format(java.util.Locale.US, "%.1f", sensV[0] * 1000f));
+                },
+                v -> {
+                    sensV[0] = Math.min(0.010f, sensV[0] + 0.001f);
+                    dragSensitivity = sensV[0];
+                    prefs.edit().putFloat("sens", sensV[0]).apply();
+                    sensVal[0].setText(String.format(java.util.Locale.US, "%.1f", sensV[0] * 1000f));
+                });
+
+        // Language: one big button that cycles through the four languages.
+        Button langBtn = new Button(this);
+        langBtn.setText(Lang.t(Lang.TITLE_LANG) + ": " + Lang.LANGS[Lang.current]);
+        langBtn.setTextSize(18);
+        langBtn.setAllCaps(false);
+        langBtn.setMinHeight(dp(56));
+        langBtn.setOnClickListener(v -> {
+            Lang.current = (Lang.current + 1) % 4;
+            prefs.edit().putInt("lang", Lang.current).apply();
+            updateTexts();
+            holder[0].dismiss();
+            showSettingsDialog(onBack);
+        });
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.setMargins(0, dp(8), 0, dp(4));
+        box.addView(langBtn, llp);
+
+        Button back = new Button(this);
+        back.setText(Lang.t(Lang.BACK));
+        back.setTextSize(18);
+        back.setAllCaps(false);
+        back.setMinHeight(dp(56));
+        back.setOnClickListener(v -> {
+            holder[0].dismiss();
+            if (onBack != null) onBack.run();
+        });
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0, dp(10), 0, 0);
+        box.addView(back, blp);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .setCancelable(false)
+                .create();
+        holder[0] = dialog;
+        dialog.show();
+    }
+
+    /** One settings row: label, minus button, value, plus button. */
+    private void stepperRow(LinearLayout box, String label, String valueText, TextView[] valueOut,
+                            View.OnClickListener dec, View.OnClickListener inc) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TextView name = new TextView(this);
+        name.setText(label);
+        name.setTextSize(16);
+        name.setTextColor(0xFFFFFFFF);
+        row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button minus = new Button(this);
+        minus.setText("<");
+        minus.setTextSize(20);
+        minus.setAllCaps(false);
+        minus.setMinWidth(dp(56));
+        minus.setMinimumWidth(dp(56));
+        minus.setMinHeight(dp(52));
+        minus.setMinimumHeight(dp(52));
+        minus.setOnClickListener(dec);
+        row.addView(minus);
+        TextView val = new TextView(this);
+        val.setText(valueText);
+        val.setTextSize(16);
+        val.setTextColor(0xFFFFFF88);
+        val.setGravity(Gravity.CENTER);
+        row.addView(val, new LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT));
+        valueOut[0] = val;
+        Button plus = new Button(this);
+        plus.setText(">");
+        plus.setTextSize(20);
+        plus.setAllCaps(false);
+        plus.setMinWidth(dp(56));
+        plus.setMinimumWidth(dp(56));
+        plus.setMinHeight(dp(52));
+        plus.setMinimumHeight(dp(52));
+        plus.setOnClickListener(inc);
+        row.addView(plus);
+        box.addView(row);
     }
 
     /** Marks the chosen hotbar slot. */
@@ -380,12 +600,14 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Inventar - " + (hotbarSlot + 1) + "-uya")
+                .setTitle(Lang.t(Lang.INV_TITLE) + " - " + (hotbarSlot + 1))
                 .setView(root)
-                .setNegativeButton("Yopish", null)
+                .setNegativeButton(Lang.t(Lang.INV_CLOSE), null)
                 .create();
 
-        final String[] catNames = {"Hammasi", "Tabiat", "Daraxt", "Ruda", "Qurilish", "Jun", "Narsalar"};
+        final String[] catNames = {Lang.t(Lang.INV_TAB_ALL), Lang.t(Lang.INV_TAB_NATURAL),
+                Lang.t(Lang.INV_TAB_WOOD), Lang.t(Lang.INV_TAB_ORE),
+                Lang.t(Lang.INV_TAB_BUILD), Lang.t(Lang.INV_TAB_WOOL), Lang.t(Lang.INV_TAB_ITEM)};
         final Button[] tabButtons = new Button[catNames.length];
         for (int c = 0; c < catNames.length; c++) {
             final int cat = c;
@@ -433,7 +655,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(56), dp(56));
             icon.setLayoutParams(ilp);
             TextView name = new TextView(this);
-            name.setText(Blocks.NAME[blockId]);
+            name.setText(Lang.block(blockId));
             name.setTextSize(9);
             name.setTextColor(0xFFFFFFFF);
             name.setGravity(Gravity.CENTER);
@@ -450,8 +672,8 @@ public class MainActivity extends Activity {
                 renderer.buildBlock = blockId;
                 highlight(hotbarSlot);
                 android.util.Log.i(TAG, "hotbar " + (hotbarSlot + 1) + " = " + blockId
-                        + " (" + Blocks.NAME[blockId] + ")");
-                Toast.makeText(this, "Blok: " + Blocks.NAME[blockId], Toast.LENGTH_SHORT).show();
+                        + " (" + Lang.block(blockId) + ")");
+                Toast.makeText(this, Lang.t(Lang.BLOCK_PREFIX) + Lang.block(blockId), Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             };
             cell.setOnClickListener(pick);
@@ -466,10 +688,10 @@ public class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setText(Long.toString(renderer.seed));
         new AlertDialog.Builder(this)
-                .setTitle("Dunyo urug'i (seed)")
-                .setMessage("Bir seed — bir xil dunyo. Bo'sh qoldirsangiz tasodifiy seed olinadi.")
+                .setTitle(Lang.t(Lang.SEED_TITLE))
+                .setMessage(Lang.t(Lang.SEED_MSG))
                 .setView(input)
-                .setPositiveButton("Boshlash", (d, w) -> {
+                .setPositiveButton(Lang.t(Lang.START), (d, w) -> {
                     String t = input.getText().toString().trim();
                     long s;
                     if (t.isEmpty()) {
@@ -482,9 +704,9 @@ public class MainActivity extends Activity {
                         }
                     }
                     renderer.requestNewWorld(s);
-                    Toast.makeText(this, "Yangi dunyo, seed: " + s, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, Lang.t(Lang.TITLE_NEW) + ", seed: " + s, Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("Bekor qilish", null)
+                .setNegativeButton(Lang.t(Lang.CANCEL), null)
                 .show();
     }
 

@@ -36,12 +36,12 @@
 
 ### 1. Скачать
 
-Скачать 3.4.0: **[Releases v3.4.0](../../releases/tag/v3.4.0)**
+Скачать 3.4.1: **[Releases v3.4.1](../../releases/tag/v3.4.1)**
 
-- **`WebsusCraft-Setup-3.4.0.exe`** — установщик (рекомендуется)
-- **`WebsusCraft-3.4.0-portable.zip`** — без установки
-- **`WebsusCraft-3.4.0.jar`** — для своей Java 17
-- **`WebsusCraft-3.4.0.apk`** — для телефона или планшета на Android
+- **`WebsusCraft-Setup-3.4.1.exe`** — установщик (рекомендуется)
+- **`WebsusCraft-3.4.1-portable.zip`** — без установки
+- **`WebsusCraft-3.4.1.jar`** — для своей Java 17
+- **`WebsusCraft-3.4.1.apk`** — для телефона или планшета на Android
 
 ### 2. Запустить
 

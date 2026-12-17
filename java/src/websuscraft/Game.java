@@ -10,6 +10,10 @@ import java.awt.RenderingHints;
 import java.awt.Robot;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
@@ -43,6 +47,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     public static final int[] MODE_KEY = {Lang.MODE_SURVIVAL, Lang.MODE_CREATIVE, Lang.MODE_HARDCORE};
 
     public static final int RW = 800, RH = 450, PORT = 25565;
+    public static final String VERSION = "3.4.1";
 
     public int state = INTRO;
     public int mode = SURVIVAL;
@@ -168,6 +173,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private final Rectangle[] setRows = new Rectangle[32];
     private final Rectangle fullB = new Rectangle(270, 360, 260, 28);
     private final Rectangle settingsBackR = new Rectangle(270, 396, 260, 28);
+    private final Rectangle setPrevR = new Rectangle(250, 66, 28, 24);
+    private final Rectangle setNextR = new Rectangle(522, 66, 28, 24);
     private final Rectangle[] pauseB = new Rectangle[5];
     private final Rectangle invCloseR = new Rectangle(320, 390, 160, 26);
     private final int invX = 213, invY = 142, invCell = 34;
@@ -196,6 +203,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
 
     private int mouseX = -100, mouseY = -100;
     private int gx = -100, gy = -100;
+    /** Where the 800x450 frame sits inside the window (letterbox, same aspect). */
+    private int viewX, viewY, viewW = RW, viewH = RH;
     private final Set<Integer> keys = new HashSet<>();
     private int dragSlider = -1;
 
@@ -206,6 +215,20 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         addMouseListener(this);
         addMouseMotionListener(this);
         addMouseWheelListener(this);
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                computeView(getWidth(), getHeight());
+                if (isDisplayable()) requestFocusInWindow();
+                if (grabbed) centerMouse();
+            }
+        });
+        addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent e) {
+                computeView(getWidth(), getHeight());
+            }
+        });
         for (int i = 0; i < titleB.length; i++) titleB[i] = new Rectangle(270, 186 + i * 34, 260, 30);
         for (int i = 0; i < modeB.length; i++) modeB[i] = new Rectangle(270, 140 + i * 35, 260, 30);
 for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i * 32, 380, 26);
@@ -359,7 +382,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist":
                         renderDistChunks = clampInt(Integer.parseInt(v), 2, 16);
                         renderDist = renderDistChunks;
-                        break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
+                        break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 60, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); sensitivity = mouseSensitivity; break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
                     case "key0": keyBindings[0] = Integer.parseInt(v); break;                    case "key1": keyBindings[1] = Integer.parseInt(v); break;                    case "key2": keyBindings[2] = Integer.parseInt(v); break;                    case "key3": keyBindings[3] = Integer.parseInt(v); break;                    case "key4": keyBindings[4] = Integer.parseInt(v); break;                    case "key5": keyBindings[5] = Integer.parseInt(v); break;                    case "key6": keyBindings[6] = Integer.parseInt(v); break;                    case "key7": keyBindings[7] = Integer.parseInt(v); break;                    case "key8": keyBindings[8] = Integer.parseInt(v); break;                    case "key9": keyBindings[9] = Integer.parseInt(v); break;                    case "key10": keyBindings[10] = Integer.parseInt(v); break;                case "key11": keyBindings[11] = Integer.parseInt(v); break;                case "key12": keyBindings[12] = Integer.parseInt(v); break;                }            }        } catch (Exception e) {            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());        }    }
 
     private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDistChunks).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
@@ -496,7 +519,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 switch (k) {
                     case "lang": Lang.current = clampInt(Integer.parseInt(v), 0, 3); break;
                     case "name": if (!v.isEmpty()) playerName = v; break;
-                    case "fov": baseFov = clampD(Double.parseDouble(v), 30, 110); break;
+                    case "fov": baseFov = clampD(Double.parseDouble(v), 60, 110); break;
                     case "dist":
                         renderDistChunks = clampInt(Integer.parseInt(v), 2, 16);
                         renderDist = renderDistChunks;
@@ -507,7 +530,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     case "bright": brightness = clampD(Double.parseDouble(v), 0, 1); break;
                     case "sound": soundVolume = clampD(Double.parseDouble(v), 0, 1); break;
                     case "quality": lowQuality = v.equals("0"); qualityLevel = v.equals("0") ? 0 : v.equals("1") ? 1 : 2; break;
-                    case "sens": sensitivity = clampD(Double.parseDouble(v), 0.0012, 0.006); break;
+                    case "sens": sensitivity = clampD(Double.parseDouble(v), 0.001, 0.01); mouseSensitivity = sensitivity; break;
                     default: break;
                 }
             }
@@ -529,7 +552,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         sb.append("bright=").append(brightness).append('\n');
         sb.append("sound=").append(soundVolume).append('\n');
         sb.append("quality=").append(qualityLevel).append('\n');
-        sb.append("sens=").append(sensitivity).append('\n');
+        sb.append("sens=").append(mouseSensitivity).append('\n');
         try {
             File f = cfgFile();
             File dir = f.getParentFile();
@@ -545,6 +568,12 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     private static double clampD(double v, double min, double max) {
         return v < min ? min : v > max ? max : v;
+    }
+
+    /** Sets the base field of view, clamped to 60..110 degrees. */
+    public void setBaseFov(double v) {
+        baseFov = clampD(v, 60, 110);
+        fov = baseFov * zoom;
     }
 
     // ---------------------------------------------------------------- world
@@ -564,8 +593,9 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         dayTime = 0.35;
         player.vy = 0;
         spawnPlayer();
-        for (int i = 0; i < 6; i++) world.ensureAround(player.x, player.z, 2, 64);
-        world.buildVis(64);
+        // Only the chunk under the player now; the rest streams in one per frame.
+        world.ensureAround(player.x, player.z, 1, 3);
+        world.buildVis(2);
     }
 
     /**
@@ -694,8 +724,9 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (dayTime >= 1) dayTime -= 1;
 
         // chunk loading and clearing
-        world.ensureAround(player.x, player.z, renderDistChunks + 1, lowQuality ? 1 : 3);
-        world.buildVis(lowQuality ? 1 : 2);
+        // One chunk build and one visibility pass per frame: no loading spike.
+        world.ensureAround(player.x, player.z, renderDistChunks + 1, 1);
+        world.buildVis(1);
         evictTimer += dt;
         if (evictTimer > 2.0) {
             evictTimer = 0;
@@ -903,15 +934,38 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     @Override
     protected void paintComponent(java.awt.Graphics g0) {
+        paintScaled((Graphics2D) g0, getWidth(), getHeight());
+    }
+
+    /** Computes the letterboxed frame rectangle for the window size. */
+    private void computeView(int cw, int ch) {
+        if (cw <= 0 || ch <= 0) {
+            viewX = 0;
+            viewY = 0;
+            viewW = RW;
+            viewH = RH;
+            return;
+        }
+        double s = Math.min(cw / (double) RW, ch / (double) RH);
+        viewW = Math.max(1, (int) Math.round(RW * s));
+        viewH = Math.max(1, (int) Math.round(RH * s));
+        viewX = (cw - viewW) / 2;
+        viewY = (ch - viewH) / 2;
+    }
+
+    /** Draws the frame into a panel of this size, keeping the 16:9 aspect. */
+    public void paintScaled(Graphics2D out, int cw, int ch) {
+        computeView(cw, ch);
         Graphics2D g = frame.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
         renderFrame(g);
         g.dispose();
-        Graphics2D out = (Graphics2D) g0;
+        out.setColor(Color.BLACK);
+        out.fillRect(0, 0, cw, ch);
         out.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                 RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        out.drawImage(frame, 0, 0, getWidth(), getHeight(), null);
+        out.drawImage(frame, viewX, viewY, viewW, viewH, null);
     }
 
     public void renderFrame(Graphics2D g) {
@@ -1076,7 +1130,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     private void drawTitle(Graphics2D g) {
         text(g, "WebsusCraft", RW / 2, 100, 52, 0xEDEDED, true);
-        text(g, "Java nashri 3.4.0", RW / 2, 124, 14, 0xAFAFAF, true);
+        text(g, Lang.t(Lang.EDITION) + " " + VERSION, RW / 2, 124, 14, 0xAFAFAF, true);
 
         Graphics2D gg = (Graphics2D) g.create();
         gg.translate(RW / 2 + 170, 78);
@@ -1100,7 +1154,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 g.fillRect(titleB[i].x, titleB[i].y, titleB[i].width, titleB[i].height);
             }
         }
-        text(g, "WebsusCraft 3.4.0", 6, RH - 8, 12, 0xD0D0D0, false);
+        text(g, "WebsusCraft " + VERSION, 6, RH - 8, 12, 0xD0D0D0, false);
         text(g, Lang.LANGS[Lang.current], RW - 90, RH - 8, 12, 0xD0D0D0, true);
     }
 
@@ -1142,25 +1196,30 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     int settingsPage = 0; // 0=Graphics, 1=Controls, 2=Sound, 3=Language, 4=Mouse, 5=Mods/Shaders, 6=Sections list
     private void drawSettings(Graphics2D g) {
         text(g, Lang.t(Lang.SETTINGS_TITLE), RW / 2, 62, 30, 0xEDEDED, true);
-        String pageTitle = "";
-        if (settingsPage == 0) pageTitle = "Graphics";
-        else if (settingsPage == 1) pageTitle = "Controls";
-        else if (settingsPage == 2) pageTitle = "Sound";
-        else if (settingsPage == 3) pageTitle = "Language";
-        else if (settingsPage == 4) pageTitle = "Mouse";
-        else if (settingsPage == 5) pageTitle = "Mods/Shaders";
-        else if (settingsPage == 6) pageTitle = "Sections";
-        text(g, pageTitle, RW / 2, 90, 24, 0xFFFF88, true);
-        // Back button (from section list) or home (from section pages)
-        if (settingsPage == 6) {
-            button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
-        } else {
-            button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
+        int[] pageIds = {Lang.SETTINGS_GRAPHICS, Lang.SETTINGS_CONTROLS, Lang.SETTINGS_SOUND,
+            Lang.SETTINGS_LANGUAGE, Lang.SETTINGS_MOUSE, Lang.SETTINGS_MODS, Lang.SETTINGS_SECTIONS};
+        String pageTitle = Lang.t(pageIds[Math.max(0, Math.min(pageIds.length - 1, settingsPage))]);
+        text(g, pageTitle, RW / 2, 86, 22, 0xFFFF88, true);
+        if (settingsPage != 6) {
+            boolean ph = setPrevR.contains(mouseX, mouseY);
+            boolean nh = setNextR.contains(mouseX, mouseY);
+            g.setColor(new Color(ph ? 0x8E9ED8 : 0x5E5E5E));
+            g.fillRect(setPrevR.x, setPrevR.y, setPrevR.width, setPrevR.height);
+            g.fillRect(setNextR.x, setNextR.y, setNextR.width, setNextR.height);
+            g.setColor(Color.BLACK);
+            g.drawRect(setPrevR.x, setPrevR.y, setPrevR.width - 1, setPrevR.height - 1);
+            g.drawRect(setNextR.x, setNextR.y, setNextR.width - 1, setNextR.height - 1);
+            text(g, "<", setPrevR.x + setPrevR.width / 2, setPrevR.y + 17, 15, 0xFFFFFF, true);
+            text(g, ">", setNextR.x + setNextR.width / 2, setNextR.y + 17, 15, 0xFFFFFF, true);
         }
+        button(g, settingsBackR, Lang.t(Lang.BACK), settingsBackR.contains(mouseX, mouseY));
         // Sections list page
         if (settingsPage == 6) {
             String[] sectionLabels = {
-                "Graphics", "Controls", "Sound", "Mouse", "Language", "Mods/Shaders", "Fullscreen (F11)"
+                Lang.t(Lang.SETTINGS_GRAPHICS), Lang.t(Lang.SETTINGS_CONTROLS),
+                Lang.t(Lang.SETTINGS_SOUND), Lang.t(Lang.SETTINGS_MOUSE),
+                Lang.t(Lang.SETTINGS_LANGUAGE), Lang.t(Lang.SETTINGS_MODS),
+                Lang.t(Lang.FULLSCREEN)
             };
             for (int i = 0; i < sectionLabels.length; i++) {
                 Rectangle r = new Rectangle(210, 150 + i * 44, 380, 36);
@@ -1200,11 +1259,11 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             };
             String[] gvalues = {
                 (int) Math.round(baseFov) + "",
-                renderDistChunks + " chunk",
-                fullscreen ? Lang.t(Lang.ON) : Lang.t(Lang.OFF),
+                renderDistChunks + " " + Lang.t(Lang.CHUNK_UNIT),
+                vsync ? Lang.t(Lang.ON) : Lang.t(Lang.OFF),
                 fpsCap == 0 ? "∞" : fpsCap + "",
                 particles == 0 ? Lang.t(Lang.HINT_MINIMAL) : particles == 1 ? Lang.t(Lang.HINT_MEDIUM) : Lang.t(Lang.HINT_MANY),
-                (int) Math.round(masterVolume * 100) + "%"
+                (int) Math.round(brightness * 100) + "%"
             };
             for (int i = 0; i < glabels.length; i++) {
                 Rectangle r = setRows[i];
@@ -1222,7 +1281,11 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         // Controls page
         if (settingsPage == 1) {
             String[] clabels = {
-                "Forward", "Back", "Left", "Right", "Sprint", "Jump", "Inventory", "Place", "Break", "Chat", "Pause", "Toggle Sprint", "Toggle Crouch"
+                Lang.t(Lang.CTRL_FORWARD), Lang.t(Lang.CTRL_BACK), Lang.t(Lang.CTRL_LEFT),
+                Lang.t(Lang.CTRL_RIGHT), Lang.t(Lang.CTRL_SPRINT), Lang.t(Lang.CTRL_JUMP),
+                Lang.t(Lang.CTRL_INVENTORY), Lang.t(Lang.CTRL_PLACE), Lang.t(Lang.CTRL_BREAK),
+                Lang.t(Lang.CTRL_CHAT), Lang.t(Lang.CTRL_PAUSE), Lang.t(Lang.CTRL_TOGGLE_SPRINT),
+                Lang.t(Lang.CTRL_TOGGLE_CROUCH)
             };
             String[] cvalues = {
                 getKeyName(keyBindings[0]), getKeyName(keyBindings[1]),
@@ -1247,14 +1310,15 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 // If key binding mode is active, show prompt
                 if (keyBindingIndex == i) {
                     g.setColor(Color.WHITE);
-                    g.drawString("Press key...", r.x + 10, r.y + r.height - 8);
+                    g.drawString(Lang.t(Lang.PRESS_KEY), r.x + 10, r.y + r.height - 8);
                 }
             }
         }
         // Sound page
         if (settingsPage == 2) {
             String[] slabels = {
-                "Master", "Music", "Blocks", "Fx"
+                Lang.t(Lang.SND_MASTER), Lang.t(Lang.SND_MUSIC),
+                Lang.t(Lang.SND_BLOCKS), Lang.t(Lang.SND_FX)
             };
             String[] svalues = {
                 (int) Math.round(masterVolume * 100) + "",
@@ -1277,9 +1341,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         }
         // Language page
         if (settingsPage == 3) {
-            String[] llabels = {
-                "Uzbek", "Cyrillic", "Russian", "English"
-            };
+            String[] llabels = Lang.LANGS;
             String[] lvalues = {
                 Lang.current == Lang.LOTIN ? "✓" : "",
                 Lang.current == Lang.KIRILL ? "✓" : "",
@@ -1300,7 +1362,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         // Mouse page
         if (settingsPage == 4) {
             String[] mlabels = {
-                "Sensitivity", "Invert Y"
+                Lang.t(Lang.SENS), Lang.t(Lang.INVERT_Y)
             };
             String[] mvalues = {
                 String.format("%.1f", mouseSensitivity / 1000),
@@ -1322,7 +1384,8 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         // Mods/Shaders page
         if (settingsPage == 5) {
             String[] mlabels = {
-                "Mods: " + mods.size(), "Shaders: " + shaders.size()
+                Lang.t(Lang.MODS_LABEL) + ": " + mods.size(),
+                Lang.t(Lang.SHADERS_LABEL) + ": " + shaders.size()
             };
             String[] mvalues = {
                 "", ""
@@ -1483,7 +1546,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
         String line = hoverName == null ? Lang.t(Lang.INV_HINT) : hoverName;
         if (hoverName != null && mode != CREATIVE) {
-            line = line + " - " + (hoverCount > 0 ? hoverCount + " dona" : Lang.t(Lang.INV_NONE));
+            line = line + " - " + (hoverCount > 0 ? hoverCount + " " + Lang.t(Lang.PIECES) : Lang.t(Lang.INV_NONE));
         }
         text(g, line, RW / 2, 436, 13, hoverName == null ? 0xC0C0C0 : 0xFFFF88, true);
         button(g, invCloseR, Lang.t(Lang.INV_CLOSE), invCloseR.contains(mouseX, mouseY));
@@ -1757,7 +1820,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 g.setColor(new Color(255, 255, 255, alpha));
                 g.drawString(chatLines.get(i), 6, y);
             }
-            text(g, "T chat · E inventar · C zoom", 6, RH - 6, 11, 0xD8D8D8, false);
+            text(g, Lang.t(Lang.HINT), 6, RH - 6, 11, 0xD8D8D8, false);
         }
     }
 
@@ -1969,6 +2032,12 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             if (fullscreenAction != null) fullscreenAction.run();
             return;
         }
+        if (keyBindingIndex >= 0 && state == SETTINGS) {
+            if (k != KeyEvent.VK_ESCAPE) keyBindings[keyBindingIndex] = k;
+            keyBindingIndex = -1;
+            saveSettings();
+            return;
+        }
         if (state == INTRO) {
             if (k == KeyEvent.VK_SPACE || k == KeyEvent.VK_ESCAPE || k == KeyEvent.VK_ENTER) {
                 afterIntro();
@@ -2079,11 +2148,13 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     }
 
     private int toGameX(int x) {
-        return (int) (x * (double) RW / Math.max(1, getWidth()));
+        computeView(getWidth(), getHeight());
+        return (int) ((x - viewX) * (double) RW / Math.max(1, viewW));
     }
 
     private int toGameY(int y) {
-        return (int) (y * (double) RH / Math.max(1, getHeight()));
+        computeView(getWidth(), getHeight());
+        return (int) ((y - viewY) * (double) RH / Math.max(1, viewH));
     }
 
     @Override
@@ -2129,6 +2200,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     state = MULTIPLAYER;
                 } else if (i == 3) {
                     settingsBack = TITLE;
+                    settingsPage = 0;
                     state = SETTINGS;
                 } else {
                     saveOnExit();
@@ -2174,12 +2246,23 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 state = TITLE;
             } else editField = 0;
         } else if (state == SETTINGS) {
+            if (settingsPage != 6 && setPrevR.contains(gx, gy)) {
+                settingsPage = (settingsPage + 5) % 6;
+                keyBindingIndex = -1;
+                return;
+            }
+            if (settingsPage != 6 && setNextR.contains(gx, gy)) {
+                settingsPage = (settingsPage + 1) % 6;
+                keyBindingIndex = -1;
+                return;
+            }
             if (fullB.contains(gx, gy)) {
                 if (fullscreenAction != null) fullscreenAction.run();
                 return;
             }
             if (settingsBackR.contains(gx, gy)) {
                 state = settingsBack;
+                keyBindingIndex = -1;
                 saveConfig();
                 if (state != PLAY) release();
                 return;
@@ -2203,6 +2286,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     saveWorld();
                 } else if (i == 2) {
                     settingsBack = PAUSE;
+                    settingsPage = 0;
                     state = SETTINGS;
                 } else if (i == 3) {
                     saveWorld();
@@ -2298,31 +2382,19 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         switch (settingsPage) {
             case 0: // Graphics
                 switch (i) {
-                    case 0: baseFov = clampD(baseFov + dir * 5, 30, 110); fov = baseFov * zoom; break;
+                    case 0: baseFov = clampD(baseFov + dir * 5, 60, 110); fov = baseFov * zoom; break;
                     case 1:
                         renderDistChunks = clampInt(renderDistChunks + dir * 2, 2, 16);
                         renderDist = renderDistChunks;
                         break;
-                    case 2: fullscreen = !fullscreen; break;
+                    case 2: vsync = !vsync; break;
                     case 3: fpsCap += dir; if (fpsCap < 0) fpsCap = 0; if (fpsCap > 120) fpsCap = 120; break;
                     case 4: particles = clampInt(particles + dir, 0, 2); break;
-                    case 5: masterVolume = clampD(masterVolume + dir * 0.1, 0, 1); Sounds.volume = (float) masterVolume; break;
+                    case 5: brightness = clampD(brightness + dir * 0.1, 0, 1); break;
                 }
                 break;
             case 1: // Controls
-                switch (i) {
-                    case 0: if (keyBindingIndex < 0) keyBindingIndex = 0; break;
-                    case 1: if (keyBindingIndex < 0) keyBindingIndex = 1; break;
-                    case 2: if (keyBindingIndex < 0) keyBindingIndex = 2; break;
-                    case 3: if (keyBindingIndex < 0) keyBindingIndex = 3; break;
-                    case 4: if (keyBindingIndex < 0) keyBindingIndex = 4; break;
-                    case 5: if (keyBindingIndex < 0) keyBindingIndex = 5; break;
-                    case 6: if (keyBindingIndex < 0) keyBindingIndex = 6; break;
-                    case 7: if (keyBindingIndex < 0) keyBindingIndex = 7; break;
-                    case 8: if (keyBindingIndex < 0) keyBindingIndex = 8; break;
-                    case 9: if (keyBindingIndex < 0) keyBindingIndex = 9; break;
-                    case 10: if (keyBindingIndex < 0) keyBindingIndex = 10; break;
-                }
+                if (i >= 0 && i <= 12 && keyBindingIndex < 0) keyBindingIndex = i;
                 break;
             case 2: // Sound
                 switch (i) {
@@ -2340,7 +2412,13 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     case 3: if (Lang.current != Lang.ENG) Lang.current = Lang.ENG; break;
                 }
                 break;
-            case 4: // Mods/Shaders
+            case 4: // Mouse
+                switch (i) {
+                    case 0: mouseSensitivity = clampD(mouseSensitivity + dir * 0.0002, 0.001, 0.01); sensitivity = mouseSensitivity; break;
+                    case 1: mouseInvertY = !mouseInvertY; break;
+                }
+                break;
+            case 5: // Mods/Shaders
                 break;
         }
         saveSettings();
@@ -2514,11 +2592,13 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         mouseX = gx;
         mouseY = gy;
         if (state != PLAY || !grabbed || chatOpen) return;
-        int cx = getWidth() / 2, cy = getHeight() / 2;
+        computeView(getWidth(), getHeight());
+        int cx = viewX + viewW / 2, cy = viewY + viewH / 2;
         int dx = e.getX() - cx, dy = e.getY() - cy;
         if (dx == 0 && dy == 0) return;
-        player.yaw += dx * sensitivity / Math.max(0.3, zoom);
-        player.pitch -= dy * sensitivity / Math.max(0.3, zoom);
+        if (mouseInvertY) dy = -dy;
+        player.yaw += dx * mouseSensitivity / Math.max(0.3, zoom);
+        player.pitch -= dy * mouseSensitivity / Math.max(0.3, zoom);
         if (player.pitch > 1.54) player.pitch = 1.54;
         if (player.pitch < -1.54) player.pitch = -1.54;
         centerMouse();
@@ -2540,6 +2620,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     @Override
     public void mouseEntered(MouseEvent e) {
+        requestFocusInWindow();
     }
 
     @Override
@@ -2575,9 +2656,10 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     private void centerMouse() {
         if (robot == null || movingMouse) return;
         try {
+            computeView(getWidth(), getHeight());
             Point p = getLocationOnScreen();
             movingMouse = true;
-            robot.mouseMove(p.x + getWidth() / 2, p.y + getHeight() / 2);
+            robot.mouseMove(p.x + viewX + viewW / 2, p.y + viewY + viewH / 2);
             movingMouse = false;
         } catch (Exception ex) {
             grabbed = false;

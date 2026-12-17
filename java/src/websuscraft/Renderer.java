@@ -90,14 +90,17 @@ public final class Renderer {
         int bwater = world.waterAt((int) Math.floor(ex), (int) Math.floor(ez));
         int bfog = world.fogAt((int) Math.floor(ex), (int) Math.floor(ez));
         if (underwater) {
-            gTop = colorScale(bwater, gamma);
-            gBot = colorScale(blend(bwater, 0xFFFFFF, 0.22), gamma);
+            // Underwater: deep water colour, a near fog and no sky or sun.
+            int wc = colorScale(blend(bwater, 0x2A78B0, 0.25), gamma);
+            gTop = wc;
+            gBot = colorScale(blend(bwater, 0x6AB6E8, 0.22), gamma);
+            fogR = (wc >> 16) & 255; fogG = (wc >> 8) & 255; fogB = wc & 255;
         } else {
             gTop = blend(gTop, bfog, 0.35);
             gBot = blend(gBot, bfog, 0.55);
+            // Fog color based on the sun colour and the biome haze.
+            fogR = (gBot >> 16) & 255; fogG = (gBot >> 8) & 255; fogB = gBot & 255;
         }
-        // Fog color based on the sun colour and the biome haze.
-        fogR = (gBot >> 16) & 255; fogG = (gBot >> 8) & 255; fogB = gBot & 255;
         for (int y = 0; y < h; y++) {
             double t = y / (double) Math.max(1, h - 1);
             int c = blend(gTop, gBot, t);
@@ -136,12 +139,16 @@ public final class Renderer {
                 // Blocks within reach of the eye are not drawn: a face at 0.5
                 // blocks fills the frame as a large dark blob.
                 if (d2 + cyb * cyb < 0.64) continue;
+                // Under water the view is short: skip far blocks at once.
+                if (underwater && d2 > 26 * 26) continue;
                 boolean sideOnly = d2 > 72 * 72 || (g.lowQuality && d2 > 40 * 40);
                 for (int d = 0; d < 6; d++) {
                     int[] dir = DIRS[d];
                     int nx = bx + dir[0], ny = by + dir[1], nz = bz + dir[2];
                     if (world.opaque(nx, ny, nz)) continue;
-                    if (id == Blocks.WATER && world.get(nx, ny, nz) != Blocks.AIR) continue;
+                    // From under water no water face is drawn, so the surface
+                    // plane never cuts the view.
+                    if (id == Blocks.WATER && (underwater || world.get(nx, ny, nz) != Blocks.AIR)) continue;
                     if (sideOnly && d != 2) continue;
                     double ndot = (ex - (bx + 0.5)) * dir[0] + (ey - (by + 0.5)) * dir[1]
                             + (ez - (bz + 0.5)) * dir[2];
@@ -186,8 +193,9 @@ public final class Renderer {
                 if (td < 10) shade = Math.min(1.0, shade + (1.0 - td / 10.0) * 0.75);
             }
             double dist = Math.sqrt(d2);
-            double fogStart = far * 0.62;
-            double ft = (dist - fogStart) / Math.max(1.0, far - fogStart);
+            double fogEnd = underwater ? 28.0 : far;
+            double fogStart = underwater ? 2.0 : far * 0.62;
+            double ft = (dist - fogStart) / Math.max(1.0, fogEnd - fogStart);
             if (ft < 0) ft = 0;
             if (ft > 1) ft = 1;
             ft *= ft;

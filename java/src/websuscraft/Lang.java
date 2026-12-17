@@ -40,7 +40,18 @@ public final class Lang {
             INV_TAB_ALL = 109, INV_TAB_NATURAL = 110, INV_TAB_WOOD = 111, INV_TAB_ORE = 112,
             INV_TAB_BUILD = 113, INV_TAB_WOOL = 114, INV_TAB_ITEM = 115,
             TITLE_CONTINUE = 116, SAVE_BUTTON = 117, SAVED_TOAST = 118, SAVE_FAIL = 119,
-            LOAD_FAIL = 120;
+            LOAD_FAIL = 120,
+            SETTINGS_GRAPHICS = 121, SETTINGS_CONTROLS = 122, SETTINGS_SOUND = 123,
+            SETTINGS_LANGUAGE = 124, SETTINGS_MOUSE = 125, SETTINGS_MODS = 126,
+            SETTINGS_SECTIONS = 127,
+            CTRL_FORWARD = 128, CTRL_BACK = 129, CTRL_LEFT = 130, CTRL_RIGHT = 131,
+            CTRL_SPRINT = 132, CTRL_JUMP = 133, CTRL_INVENTORY = 134, CTRL_PLACE = 135,
+            CTRL_BREAK = 136, CTRL_CHAT = 137, CTRL_PAUSE = 138, CTRL_TOGGLE_SPRINT = 139,
+            CTRL_TOGGLE_CROUCH = 140, PRESS_KEY = 141,
+            SND_MASTER = 142, SND_MUSIC = 143, SND_BLOCKS = 144, SND_FX = 145,
+            INVERT_Y = 146, MODS_LABEL = 147, SHADERS_LABEL = 148, CHUNK_UNIT = 149,
+            PIECES = 150, EDITION = 151, JUMP = 152, DESTROY = 153, PLACE = 154,
+            CANCEL = 155, SEED_TITLE = 156, SEED_MSG = 157, BLOCK_PREFIX = 158;
 
     private static final String[][] T = new String[4][160];
 
@@ -215,6 +226,52 @@ public final class Lang {
         set(C_LEFT, " chiqdi", " чиқди", " вышел", " left");
         set(C_WELCOME, "WebsusCraft'ga xush kelibsiz!", "WebsusCraft'га хуш келибсиз!",
                 "Добро пожаловать в WebsusCraft!", "Welcome to WebsusCraft!");
+
+        set(SETTINGS_GRAPHICS, "Grafika", "Графика", "Графика", "Graphics");
+        set(SETTINGS_CONTROLS, "Boshqaruv", "Бошқарув", "Управление", "Controls");
+        set(SETTINGS_SOUND, "Ovoz", "Овоз", "Звук", "Sound");
+        set(SETTINGS_LANGUAGE, "Til", "Тил", "Язык", "Language");
+        set(SETTINGS_MOUSE, "Sichqoncha", "Сичқонча", "Мышь", "Mouse");
+        set(SETTINGS_MODS, "Modlar va sheyderlar", "Модлар ва шейдерлар",
+                "Моды и шейдеры", "Mods and shaders");
+        set(SETTINGS_SECTIONS, "Bo'limlar", "Бўлимлар", "Разделы", "Sections");
+        set(CTRL_FORWARD, "Oldinga", "Олдинга", "Вперёд", "Forward");
+        set(CTRL_BACK, "Orqaga", "Орқага", "Назад", "Back");
+        set(CTRL_LEFT, "Chapga", "Чапга", "Влево", "Left");
+        set(CTRL_RIGHT, "O'ngga", "Ўнгга", "Вправо", "Right");
+        set(CTRL_SPRINT, "Yugurish", "Югуриш", "Бег", "Sprint");
+        set(CTRL_JUMP, "Sakrash", "Сакраш", "Прыжок", "Jump");
+        set(CTRL_INVENTORY, "Inventar", "Инвентар", "Инвентарь", "Inventory");
+        set(CTRL_PLACE, "Qo'yish", "Қўйиш", "Поставить", "Place");
+        set(CTRL_BREAK, "Sindirish", "Синдириш", "Сломать", "Break");
+        set(CTRL_CHAT, "Chat", "Чат", "Чат", "Chat");
+        set(CTRL_PAUSE, "Pauza", "Пауза", "Пауза", "Pause");
+        set(CTRL_TOGGLE_SPRINT, "Yugurishni almashtirish", "Югуришни алмаштириш",
+                "Переключить бег", "Toggle sprint");
+        set(CTRL_TOGGLE_CROUCH, "Engashishni almashtirish", "Энгашишни алмаштириш",
+                "Переключить присед", "Toggle crouch");
+        set(PRESS_KEY, "Tugmani bosing...", "Тугмани босинг...", "Нажмите клавишу...", "Press a key...");
+        set(SND_MASTER, "Umumiy", "Умумий", "Общая", "Master");
+        set(SND_MUSIC, "Musiqa", "Мусиқа", "Музыка", "Music");
+        set(SND_BLOCKS, "Bloklar", "Блоклар", "Блоки", "Blocks");
+        set(SND_FX, "Effektlar", "Эффектлар", "Эффекты", "Effects");
+        set(INVERT_Y, "Y o'qini teskarilash", "Y ўқини тескарилаш",
+                "Инвертировать Y", "Invert Y");
+        set(MODS_LABEL, "Modlar", "Модлар", "Моды", "Mods");
+        set(SHADERS_LABEL, "Sheyderlar", "Шейдерлар", "Шейдеры", "Shaders");
+        set(CHUNK_UNIT, "chunk", "chunk", "чанк", "chunk");
+        set(PIECES, "dona", "дона", "шт.", "pcs");
+        set(EDITION, "Java nashri", "Java нашри", "Java-издание", "Java edition");
+        set(JUMP, "Sakrash", "Сакраш", "Прыжок", "Jump");
+        set(DESTROY, "Sindirish", "Синдириш", "Сломать", "Break");
+        set(PLACE, "Qo'yish", "Қўйиш", "Поставить", "Place");
+        set(CANCEL, "Bekor qilish", "Бекор қилиш", "Отмена", "Cancel");
+        set(SEED_TITLE, "Dunyo urug'i (seed)", "Дунё уруғи (seed)", "Сид мира (seed)", "World seed");
+        set(SEED_MSG, "Bir seed — bir xil dunyo. Bo'sh qoldirsangiz tasodifiy seed olinadi.",
+                "Бир seed — бир хил дунё. Бўш қолдирсангиз тасодифий seed олинади.",
+                "Один seed — один и тот же мир. Пустое поле даст случайный seed.",
+                "One seed — one same world. An empty field picks a random seed.");
+        set(BLOCK_PREFIX, "Blok: ", "Блок: ", "Блок: ", "Block: ");
     }
 
     public static String t(int id) {

@@ -145,6 +145,62 @@ public final class Shot {
         creative.qualityLevel = qualityLevel;
         save(creative, new File(out, "creative.png"));
 
+        // Under water view: stand inside an ocean near the spawn.
+        Game underwater = new Game();
+        underwater.mode = Game.SURVIVAL;
+        underwater.newWorld(20251210L);
+        int wx = 0, wz = 0;
+        boolean found = false;
+        for (int r = 0; r <= 400 && !found; r += 4) {
+            for (int dz = -r; dz <= r && !found; dz += 4) {
+                for (int dx = -r; dx <= r; dx += 4) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    if (underwater.world.heightAt(dx, dz) < World.SEA - 7
+                            && underwater.world.biomeAt(dx, dz) == World.OCEAN) {
+                        wx = dx;
+                        wz = dz;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+        }
+        underwater.player.x = wx + 0.5;
+        underwater.player.z = wz + 0.5;
+        underwater.player.y = World.SEA - 5;
+        underwater.player.vy = 0;
+        underwater.player.yaw = 0.7;
+        underwater.player.pitch = -0.1;
+        underwater.air = 11;
+        loadAround(underwater, 6);
+        underwater.state = Game.PLAY;
+        underwater.qualityLevel = qualityLevel;
+        save(underwater, new File(out, "underwater.png"));
+
+        // Window resized to other sizes: the frame keeps its aspect (letterbox).
+        Game resized = new Game();
+        resized.mode = Game.SURVIVAL;
+        resized.newWorld(20251210L);
+        loadAround(resized, 8);
+        resized.state = Game.PLAY;
+        resized.player.yaw = 0.65;
+        resized.player.pitch = -0.28;
+        resized.qualityLevel = qualityLevel;
+        saveScaled(resized, new File(out, "resize-wide.png"), 1200, 600);
+        saveScaled(resized, new File(out, "resize-tall.png"), 600, 700);
+
+        // Field of view 110 degrees: more of the world is visible.
+        Game wide = new Game();
+        wide.mode = Game.SURVIVAL;
+        wide.newWorld(20251210L);
+        loadAround(wide, 8);
+        wide.state = Game.PLAY;
+        wide.setBaseFov(110);
+        wide.player.yaw = 0.65;
+        wide.player.pitch = -0.28;
+        wide.qualityLevel = qualityLevel;
+        save(wide, new File(out, "fov-110.png"));
+
         Game russian = new Game();
         russian.state = Game.TITLE;
         Lang.current = Lang.RUS;
@@ -187,5 +243,14 @@ public final class Shot {
         g2.drawImage(img, 0, 0, Game.RW * 2, Game.RH * 2, null);
         g2.dispose();
         ImageIO.write(big, "png", file);
+    }
+
+    /** Saves the game as it looks in a resized window of w x h pixels. */
+    private static void saveScaled(Game game, File file, int w, int h) throws Exception {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        game.paintScaled(g, w, h);
+        g.dispose();
+        ImageIO.write(img, "png", file);
     }
 }
