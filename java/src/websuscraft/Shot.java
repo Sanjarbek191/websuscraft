@@ -100,6 +100,22 @@ public final class Shot {
         invItems.qualityLevel = qualityLevel;
         save(invItems, new File(out, "inventory-items.png"));
 
+        Game invItems2 = new Game();
+        invItems2.mode = Game.CREATIVE;
+        invItems2.newWorld(20251210L);
+        invItems2.shotInventory(Blocks.CAT_ITEM, 1);
+        invItems2.state = Game.INVENTORY;
+        invItems2.qualityLevel = qualityLevel;
+        save(invItems2, new File(out, "inventory-items-2.png"));
+
+        Game invItems3 = new Game();
+        invItems3.mode = Game.CREATIVE;
+        invItems3.newWorld(20251210L);
+        invItems3.shotInventory(Blocks.CAT_ITEM, 2);
+        invItems3.state = Game.INVENTORY;
+        invItems3.qualityLevel = qualityLevel;
+        save(invItems3, new File(out, "inventory-items-3.png"));
+
         Game invBuild = new Game();
         invBuild.mode = Game.CREATIVE;
         invBuild.newWorld(20251210L);
@@ -174,6 +190,7 @@ public final class Shot {
         underwater.air = 11;
         loadAround(underwater, 6);
         underwater.state = Game.PLAY;
+        underwater.dayTime = 0.5;
         underwater.qualityLevel = qualityLevel;
         save(underwater, new File(out, "underwater.png"));
 

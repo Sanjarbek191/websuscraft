@@ -61,8 +61,13 @@ public final class Player {
             if (jump) vy2 += speed * 0.75;
             if (sneak) vy2 -= speed * 0.75;
             double ny = y + vy2 * dt;
-            if (!blocked(w, x, ny, z)) y = ny;
-            onGround = false;
+            if (!blocked(w, x, ny, z)) {
+                y = ny;
+                onGround = false;
+            } else {
+                // Touching the ground while descending ends the flight.
+                onGround = vy2 < 0 && blocked(w, x, y - 0.02, z);
+            }
             return;
         }
 

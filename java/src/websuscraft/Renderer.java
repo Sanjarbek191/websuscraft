@@ -34,7 +34,7 @@ public final class Renderer {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
     private static final double[] AO = {0.8, 0.9, 0.7, 0.85, 0.6, 0.9};
-    private static final double[] SHADE = {0.74, 0.74, 1.0, 0.52, 0.88, 0.88};
+    private static final double[] SHADE = {0.90, 0.88, 1.0, 0.74, 0.94, 0.94};
 
     public Renderer(int w, int h) {
         this.w = w;
@@ -77,12 +77,13 @@ public final class Renderer {
         double sunY = Math.sin(sunA);
         double day = clamp((sunY + 0.15) * 2.2);
         double dusk = clamp(1 - Math.abs(sunY) * 4.5);
-        int topC = blend(0x070B18, 0x6D9ADF, day);
-        int botC = blend(0x111A2E, 0xC8DFF6, day);
-        topC = blend(topC, 0xC46A3C, dusk * 0.45);
-        botC = blend(botC, 0xE8A46A, dusk * 0.5);
-        double gamma = 0.55 + 0.45 * g.brightness;
-        double dayLight = 0.22 + 0.78 * day;
+        // Bright, warm day sky. Night is a soft blue and never pitch black.
+        int topC = blend(0x1C2A4A, 0x5FA9F0, day);
+        int botC = blend(0x2C3D60, 0xD8EEFF, day);
+        topC = blend(topC, 0xE89A5E, dusk * 0.35);
+        botC = blend(botC, 0xF6C48C, dusk * 0.4);
+        double gamma = 0.82 + 0.18 * g.brightness;
+        double dayLight = 0.42 + 0.58 * day;
         int gTop = colorScale(topC, gamma);
         int gBot = colorScale(botC, gamma);
         underwater = world.isWater((int) Math.floor(ex), (int) Math.floor(ey), (int) Math.floor(ez));
@@ -110,7 +111,7 @@ public final class Renderer {
         for (int i = 0; i < zb.length; i++) zb[i] = 0f;
 
         if (!underwater) {
-            drawSun(sunA, 0xFFF1B0, 0.045, gamma);
+            drawSun(sunA, 0xFFF6C8, 0.055, gamma);
             drawSun(sunA + Math.PI, 0xD8DCE8, 0.032, gamma);
             drawClouds(g);
         }
@@ -141,7 +142,6 @@ public final class Renderer {
                 if (d2 + cyb * cyb < 0.64) continue;
                 // Under water the view is short: skip far blocks at once.
                 if (underwater && d2 > 26 * 26) continue;
-                boolean sideOnly = d2 > 72 * 72 || (g.lowQuality && d2 > 40 * 40);
                 for (int d = 0; d < 6; d++) {
                     int[] dir = DIRS[d];
                     int nx = bx + dir[0], ny = by + dir[1], nz = bz + dir[2];
@@ -149,7 +149,6 @@ public final class Renderer {
                     // From under water no water face is drawn, so the surface
                     // plane never cuts the view.
                     if (id == Blocks.WATER && (underwater || world.get(nx, ny, nz) != Blocks.AIR)) continue;
-                    if (sideOnly && d != 2) continue;
                     double ndot = (ex - (bx + 0.5)) * dir[0] + (ey - (by + 0.5)) * dir[1]
                             + (ez - (bz + 0.5)) * dir[2];
                     if (ndot <= 0) continue;
@@ -162,31 +161,38 @@ public final class Renderer {
             // Optimized: compute once per face, check 4 neighbors instead of 8
             double ao = 1.0;
             if (g.qualityLevel > 0) {
+                // Ambient occlusion from the 8 blocks around the face in its
+                // own plane (one step out along the face normal). The old code
+                // always looked at the same layer, so top and bottom faces got
+                // the wrong shadows.
                 int occ = 0;
-                // Check 4 cardinal neighbors: +X, -X, +Z, -Z from face center
-                int[] checkX = {1, -1, 0, 0};
-                int[] checkZ = {0, 0, 1, -1};
-                for (int k = 0; k < 4; k++) {
-                    int ox = bx + dir[0] + checkX[k];
-                    int oz = bz + dir[2] + checkZ[k];
-                    if (world.opaque(ox, by, oz)) occ++;
+                int fx = bx + dir[0], fy = by + dir[1], fz = bz + dir[2];
+                for (int a = -1; a <= 1; a++) {
+                    for (int b = -1; b <= 1; b++) {
+                        if (a == 0 && b == 0) continue;
+                        int ox, oy, oz;
+                        if (dir[0] != 0) { ox = fx; oy = fy + a; oz = fz + b; }
+                        else if (dir[1] != 0) { ox = fx + a; oy = fy; oz = fz + b; }
+                        else { ox = fx + a; oy = fy + b; oz = fz; }
+                        if (world.opaque(ox, oy, oz)) occ++;
+                    }
                 }
-                ao = 1.0 - occ * (g.qualityLevel == 2 ? 0.30 : 0.20);
-                // Never let the shadow darken a face to black: corners in a forest
-                // have four blocked neighbours, which used to give ao = -0.2.
-                if (ao < 0.45) ao = 0.45;
+                ao = 1.0 - occ * (g.qualityLevel == 2 ? 0.045 : 0.03);
+                // Never let the shadow darken a face too much.
+                if (ao < 0.68) ao = 0.68;
             }
             // Optimized: quantize shade to 8 levels for effective LUT caching
-            int shadeLevel = (int) (SHADE[d] * (lit ? dayLight : 0.62) * gamma * ao * 8.0);
+            int shadeLevel = (int) (SHADE[d] * (lit ? dayLight : 0.78) * gamma * ao * 8.0);
             shadeLevel = Math.min(7, Math.max(0, shadeLevel));
             double shade = (shadeLevel + 0.5) / 8.0;
             if (id == Blocks.WATER) shade *= 0.92;
             if (id == Blocks.TORCH) shade = 1.0;
             // Leaves stay soft and readable: they are thin and let light through.
-            if (Blocks.leaves(id)) shade = Math.max(shade, 0.82 * dayLight);
-            // Ambient floor: a face in full shadow keeps some of its colour, so no
-            // block ever turns into a black shape.
-            if (shade < 0.52) shade = 0.52;
+            if (Blocks.leaves(id)) shade = Math.max(shade, 0.92 * dayLight);
+            // Ambient floor: a face in full shadow keeps most of its colour, so
+            // no block ever turns into a dark or black shape.
+            if (shade < 0.70) shade = 0.70;
+            if (shade > 1.0) shade = 1.0;
             if (torchOn) {
                 double tdx = bx + 0.5 - torchX, tdy = by + 0.5 - torchY, tdz = bz + 0.5 - torchZ;
                 double td = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
@@ -288,10 +294,11 @@ public final class Renderer {
                 if (!project(v, uu, vv)) continue;
                 // More transparent clouds further away
                 double dist = Math.sqrt(wx * wx + wz * wz) / (range * cell * 24);
-                double alpha = Math.max(0.3, 0.95 - dist * 0.1);
-                int[] white = new int[1024];
-                java.util.Arrays.fill(white, 0xFFFFFFFF);
-                rasterFace(white, 0.97, 0.0, (int) (100000 * alpha));
+                double alpha = Math.max(0.55, 0.98 - dist * 0.08);
+                // Keep the cache key small: the old key overflowed the LUT
+                // cache index and could reuse another block's texture.
+                int cloudKey = 2000 + (int) (alpha * 60);
+                rasterFace(WHITE_TEX, 0.97, 0.0, cloudKey);
             }
         }
     }
@@ -299,6 +306,14 @@ public final class Renderer {
     /** Near clip distance in blocks. Faces are cut at this plane, not dropped,
      *  so a block right in front of the eye no longer smears over the frame. */
     private static final double NEAR = 0.08;
+
+    private static final int[] WHITE_TEX = whiteTex();
+
+    private static int[] whiteTex() {
+        int[] t = new int[1024];
+        java.util.Arrays.fill(t, 0xFFFFFFFF);
+        return t;
+    }
 
     private void drawFace(int bx, int by, int bz, int d, int[] tex, double shade, double fog,
                           int key) {
@@ -439,6 +454,11 @@ public final class Renderer {
         float iz0 = iz[i0], iz1 = iz[i1], iz2 = iz[i2];
         double u0 = tu[i0], u1 = tu[i1], u2 = tu[i2];
         double v0 = tv[i0], v1 = tv[i1], v2 = tv[i2];
+        // Perspective-correct texture coordinates: divide by depth before
+        // interpolation, then multiply back after. Linear screen-space UVs
+        // bent textures on big slopes and made far ground look wavy.
+        double uiz0 = u0 * iz0, uiz1 = u1 * iz1, uiz2 = u2 * iz2;
+        double viz0 = v0 * iz0, viz1 = v1 * iz1, viz2 = v2 * iz2;
         double area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
         if (area < 0) {
             double tx = x1;
@@ -450,12 +470,8 @@ public final class Renderer {
             float tz = iz1;
             iz1 = iz2;
             iz2 = tz;
-            double tu1 = u1;
-            u1 = u2;
-            u2 = tu1;
-            double tv1 = v1;
-            v1 = v2;
-            v2 = tv1;
+            double su = uiz1; uiz1 = uiz2; uiz2 = su;
+            double sv = viz1; viz1 = viz2; viz2 = sv;
             area = -area;
         }
         if (area < 1e-9) return;
@@ -488,8 +504,8 @@ public final class Renderer {
                         int idx = row + x;
                         if (izp > zb[idx]) {
                             zb[idx] = izp;
-                            double uu = (w0 * u0 + w1 * u1 + w2 * u2) * invArea;
-                            double vv = (w0 * v0 + w1 * v1 + w2 * v2) * invArea;
+                            double uu = (w0 * uiz0 + w1 * uiz1 + w2 * uiz2) * invArea / izp;
+                            double vv = (w0 * viz0 + w1 * viz1 + w2 * viz2) * invArea / izp;
                             // Bilinear sampling on every pixel: the world never
                             // shows single texels, so no pixel blocks appear.
                             int c = sampleSmooth(tex, uu, vv, lutAlpha,

@@ -34,6 +34,18 @@ APKSIGNER_W="$(win "$APKSIGNER")"
 mkdir -p "$BUILD_DIR" "$RELEASE_DIR"
 cd "$SCRIPT_DIR"
 
+echo "=== Step 0: sound assets (res/raw) ==="
+mkdir -p "$RES_DIR/raw"
+SND="$PROJECT_DIR/java/resources/sounds"
+cp "$SND/step.wav" "$RES_DIR/raw/step.wav"
+cp "$SND/break.wav" "$RES_DIR/raw/blockbreak.wav"
+cp "$SND/place.wav" "$RES_DIR/raw/blockplace.wav"
+cp "$SND/splash.wav" "$RES_DIR/raw/splash.wav"
+cp "$SND/click.wav" "$RES_DIR/raw/click.wav"
+cp "$SND/hurt.wav" "$RES_DIR/raw/hurt.wav"
+cp "$SND/open.wav" "$RES_DIR/raw/open.wav"
+for i in 1 2 3 4; do cp "$SND/music$i.wav" "$RES_DIR/raw/music$i.wav"; done
+
 echo "=== Step 1: Compile resources ==="
 "$AAPT2" compile --dir "$RES_DIR" -o "$BUILD_DIR/res.zip"
 
@@ -52,6 +64,8 @@ rm -rf "$BUILD_DIR/classes"
 mkdir -p "$BUILD_DIR/classes"
 # sources.txt Windows yo'llari bilan (javac @file POSIX /c/ yo'lni \\c\ deb o'qiydi)
 find "$SRC_DIR" -name "*.java" | while read f; do cygpath -w "$f"; done > "$BUILD_DIR/sources.txt"
+# Generated resources class (R.java): needed for res/raw sounds.
+find "$BUILD_DIR/gen" -name "*.java" | while read f; do cygpath -w "$f"; done >> "$BUILD_DIR/sources.txt"
 if [ ! -s "$BUILD_DIR/sources.txt" ]; then
   echo "ERROR: Hech qanday .java fayl topilmadi: $SRC_DIR"; exit 1
 fi
@@ -88,7 +102,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Android Debug,O=Android,C=US" \
     -keystore "$KEYSTORE_W" -storetype PKCS12 -validity 9999
 fi
-OUT_APK="$RELEASE_DIR/WebsusCraft-3.4.1.apk"
+OUT_APK="$RELEASE_DIR/WebsusCraft-3.5.0.apk"
 cmd.exe //c "$APKSIGNER_W" sign \
   --ks "$KEYSTORE_W" \
   --ks-pass pass:android \

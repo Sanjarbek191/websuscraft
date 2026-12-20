@@ -30,7 +30,7 @@ public final class ChunkMesh {
 
     private ChunkMesh(int cx, int cz) { this.cx = cx; this.cz = cz; }
 
-    private static final float[] FACE_SHADE = {0.74f, 0.74f, 1.0f, 0.52f, 0.88f, 0.88f};
+    private static final float[] FACE_SHADE = {0.84f, 0.84f, 1.0f, 0.70f, 0.94f, 0.94f};
     private static final int[] DX = {1, -1, 0, 0, 0, 0};
     private static final int[] DY = {0, 0, 1, -1, 0, 0};
     private static final int[] DZ = {0, 0, 0, 0, 1, -1};
@@ -109,7 +109,9 @@ public final class ChunkMesh {
                         int slot = (d == 2 || d == 3) ? TexAtlas.slotTop(id) : TexAtlas.slotSide(id);
                         boolean lit = ny >= w.skyAt(nx, nz);
                         int idx = v * dimU + u;
-                        mask[idx] = (((lit ? 0 : 1) << 12) | ((slot & 63) << 6) | (id & 63)) + 1;
+                        // id: 8 bits, atlas slot: 10 bits (1024 slots), light: 1 bit.
+                        // The old 6-bit fields wrapped with more than 63 blocks.
+                        mask[idx] = (((lit ? 0 : 1) << 18) | ((slot & 1023) << 8) | (id & 255)) + 1;
                         block[idx] = id;
                         slotArr[idx] = slot;
                     }
@@ -122,7 +124,7 @@ public final class ChunkMesh {
                         if (key == 0) { u++; continue; }
                         int id = block[idx];
                         int slot = slotArr[idx];
-                        boolean lit = ((key - 1) >> 12 & 1) == 0;
+                        boolean lit = ((key - 1) >> 18 & 1) == 0;
                         int wdt = 1;
                         while (u + wdt < dimU && mask[v * dimU + u + wdt] == key
                                 && block[v * dimU + u + wdt] == id) wdt++;
@@ -135,7 +137,7 @@ public final class ChunkMesh {
                             }
                             if (grow) hgt++;
                         }
-                        float shade = FACE_SHADE[d] * (lit ? 1.0f : 0.42f);
+                        float shade = FACE_SHADE[d] * (lit ? 1.0f : 0.68f);
                         if (id == Blocks.WATER) shade *= 0.92f;
                         boolean transp = isTransparent(id);
                         int[] pt = cellOf(d, slice, u, v, baseX, baseZ);
@@ -177,6 +179,8 @@ public final class ChunkMesh {
                                 ArrayList<Rect> rectList) {
         float[][] cuv = CORNER_UV[d];
         int vc = p.size() / 3;
+        // Short index limit: 32767 vertices. Skip a face that would wrap.
+        if (vc + 4 > 32767) return;
         float[] corner = new float[12];
         float[] uvRep = new float[8];
         for (int k = 0; k < 4; k++) {

@@ -36,12 +36,12 @@
 
 ### 1. Download
 
-Download 3.4.1: **[Releases v3.4.1](../../releases/tag/v3.4.1)**
+Download 3.5.0: **[Releases v3.5.0](../../releases/tag/v3.5.0)**
 
-- **`WebsusCraft-Setup-3.4.1.exe`** — installer (recommended)
-- **`WebsusCraft-3.4.1-portable.zip`** — no install needed
-- **`WebsusCraft-3.4.1.jar`** — for your own Java 17 runtime
-- **`WebsusCraft-3.4.1.apk`** — for an Android phone or tablet
+- **`WebsusCraft-Setup-3.5.0.exe`** — installer (recommended)
+- **`WebsusCraft-3.5.0-portable.zip`** — no install needed
+- **`WebsusCraft-3.5.0.jar`** — for your own Java 17 runtime
+- **`WebsusCraft-3.5.0.apk`** — for an Android phone or tablet
 
 ### 2. Run
 

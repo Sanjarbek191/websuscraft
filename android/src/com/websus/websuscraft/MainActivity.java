@@ -33,6 +33,8 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private float dragSensitivity = 0.005f;
     private int soundPercent = 70;
+    private int musicPercent = 70;
+    private boolean musicOn = true;
     private final ImageButton[] hotbarButtons = new ImageButton[9];
     private final int[] HOTBAR = {
         Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.COBBLE, Blocks.PLANKS,
@@ -249,7 +251,10 @@ public class MainActivity extends Activity {
         inv.setTextSize(15);
         inv.setMinWidth(dp(96));
         inv.setMinHeight(dp(44));
-        inv.setOnClickListener(v -> showInventoryDialog());
+        inv.setOnClickListener(v -> {
+            Sound.play("open");
+            showInventoryDialog();
+        });
         FrameLayout.LayoutParams invLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         invLp.gravity = Gravity.BOTTOM | Gravity.LEFT;
@@ -306,21 +311,17 @@ public class MainActivity extends Activity {
         renderer.setFov(prefs.getFloat("fov", 75f));
         dragSensitivity = prefs.getFloat("sens", 0.005f);
         soundPercent = prefs.getInt("sound", 70);
+        musicPercent = prefs.getInt("music", 70);
+        musicOn = prefs.getInt("musicOn", 1) == 1;
         Lang.current = prefs.getInt("lang", Lang.LOTIN);
         if (Lang.current < 0 || Lang.current > 3) Lang.current = Lang.LOTIN;
+        Sound.init(this);
         applySound();
     }
 
-    /** Applies the sound setting to the music stream volume. */
+    /** Pushes the sound and music settings to the Android sound engine. */
     private void applySound() {
-        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (am == null) return;
-        try {
-            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-            int idx = Math.round(max * soundPercent / 100f);
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, idx, 0);
-        } catch (Exception ignored) {
-        }
+        Sound.configure(this, musicPercent / 100f, soundPercent / 100f, soundPercent / 100f, musicOn);
     }
 
     /** Refreshes the texts of the always-visible buttons after a language change. */
@@ -463,9 +464,46 @@ public class MainActivity extends Activity {
                     snd[0] = Math.min(100, snd[0] + 10);
                     soundPercent = snd[0];
                     applySound();
+                    Sound.play("click");
                     prefs.edit().putInt("sound", snd[0]).apply();
                     sndVal[0].setText(snd[0] + "%");
                 });
+
+        // Music volume 0..100
+        final int[] mus = {musicPercent};
+        final TextView[] musVal = new TextView[1];
+        stepperRow(box, Lang.t(Lang.SND_MUSIC), mus[0] + "%", musVal,
+                v -> {
+                    mus[0] = Math.max(0, mus[0] - 10);
+                    musicPercent = mus[0];
+                    applySound();
+                    prefs.edit().putInt("music", mus[0]).apply();
+                    musVal[0].setText(mus[0] + "%");
+                },
+                v -> {
+                    mus[0] = Math.min(100, mus[0] + 10);
+                    musicPercent = mus[0];
+                    applySound();
+                    prefs.edit().putInt("music", mus[0]).apply();
+                    musVal[0].setText(mus[0] + "%");
+                });
+
+        // Music on/off button
+        Button musicBtn = new Button(this);
+        musicBtn.setText(Lang.t(Lang.SND_MUSIC) + ": " + Lang.t(musicOn ? Lang.ON : Lang.OFF));
+        musicBtn.setTextSize(18);
+        musicBtn.setAllCaps(false);
+        musicBtn.setMinHeight(dp(52));
+        musicBtn.setOnClickListener(v -> {
+            musicOn = !musicOn;
+            prefs.edit().putInt("musicOn", musicOn ? 1 : 0).apply();
+            applySound();
+            musicBtn.setText(Lang.t(Lang.SND_MUSIC) + ": " + Lang.t(musicOn ? Lang.ON : Lang.OFF));
+        });
+        LinearLayout.LayoutParams mbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mbp.setMargins(0, dp(6), 0, dp(4));
+        box.addView(musicBtn, mbp);
 
         // Controls sensitivity 0.002..0.010
         final float[] sensV = {dragSensitivity};
@@ -724,6 +762,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         saveGame(false);
+        Sound.release();
         super.onPause();
         glView.onPause();
     }
@@ -732,6 +771,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         glView.onResume();
+        applySound();
     }
 
     /** Simple analog joystick: drag the thumb, release to stop. */

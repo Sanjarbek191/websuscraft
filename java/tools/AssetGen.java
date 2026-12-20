@@ -82,6 +82,7 @@ public final class AssetGen {
         toneEffect(dir, "click", 0.06, 880, 0.25);
         toneEffect(dir, "hurt", 0.28, 220, 0.5);
         toneEffect(dir, "splash", 0.3, 420, 0.4);
+        toneEffect(dir, "open", 0.16, 520, 0.32);
     }
 
     private static void step(File dir, String name, double seconds, double freq) throws Exception {

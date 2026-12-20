@@ -47,7 +47,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     public static final int[] MODE_KEY = {Lang.MODE_SURVIVAL, Lang.MODE_CREATIVE, Lang.MODE_HARDCORE};
 
     public static final int RW = 800, RH = 450, PORT = 25565;
-    public static final String VERSION = "3.4.1";
+    public static final String VERSION = "3.5.0";
 
     public int state = INTRO;
     public int mode = SURVIVAL;
@@ -104,6 +104,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     public double masterVolume = 0.7;
     public double musicVolume = 0.7;
     public double blockVolume = 0.7;
+    /** Music on/off switch in the Sound settings page. */
+    public boolean soundEnabled = true;
     public double mouseSensitivity = 0.0026;
     public boolean mouseInvertY = false;
     public String language = "uz";
@@ -145,6 +147,8 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
 
     private double hungerTimer = 0, regenTimer = 0, damageTimer = 0, posTimer = 0;
     private double hurtFlash = 0, introT = 0, moveDist = 0, evictTimer = 0;
+    private double stepSoundDist = 0;
+    private boolean wasInWater = false;
 
     /** Folder name of the single player save. */
     public static final String WORLD_NAME = "dunyo";
@@ -184,6 +188,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     private final Rectangle invPrevR = new Rectangle(252, 390, 30, 26);
     private final Rectangle invNextR = new Rectangle(518, 390, 30, 26);
     private int invTab = 0, invPage = 0;
+    private long lastSpaceTap = 0;
     private final Rectangle[] deadB = new Rectangle[2];
     private final Rectangle[] langB = new Rectangle[4];
     private final Rectangle langBack = new Rectangle(270, 366, 260, 26);
@@ -241,7 +246,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         loadShaders();
         loadSettings();
         makeRenderer();
-        Sounds.volume = soundVolume;
+        Sounds.configure(masterVolume, musicVolume, soundVolume, blockVolume, soundEnabled);
         if (skipAutoLoad || !loadSavedWorld()) newWorld(seed);
         state = firstRun ? INTRO : TITLE;
         if (state == TITLE) startMusic();
@@ -382,10 +387,10 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist":
                         renderDistChunks = clampInt(Integer.parseInt(v), 2, 16);
                         renderDist = renderDistChunks;
-                        break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 60, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); sensitivity = mouseSensitivity; break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
+                        break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 60, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break; case "soundEnabled": soundEnabled = v.equals("1"); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); sensitivity = mouseSensitivity; break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
                     case "key0": keyBindings[0] = Integer.parseInt(v); break;                    case "key1": keyBindings[1] = Integer.parseInt(v); break;                    case "key2": keyBindings[2] = Integer.parseInt(v); break;                    case "key3": keyBindings[3] = Integer.parseInt(v); break;                    case "key4": keyBindings[4] = Integer.parseInt(v); break;                    case "key5": keyBindings[5] = Integer.parseInt(v); break;                    case "key6": keyBindings[6] = Integer.parseInt(v); break;                    case "key7": keyBindings[7] = Integer.parseInt(v); break;                    case "key8": keyBindings[8] = Integer.parseInt(v); break;                    case "key9": keyBindings[9] = Integer.parseInt(v); break;                    case "key10": keyBindings[10] = Integer.parseInt(v); break;                case "key11": keyBindings[11] = Integer.parseInt(v); break;                case "key12": keyBindings[12] = Integer.parseInt(v); break;                }            }        } catch (Exception e) {            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());        }    }
 
-    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDistChunks).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
+    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDistChunks).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');sb.append("soundEnabled=").append(soundEnabled ? 1 : 0).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
 
     private float[] parseFloat3(String json, String key) {
         String pattern = "\"" + key + "\": [";
@@ -700,9 +705,14 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     }
 
     private void startMusic() {
-        Sounds.setEnabled(soundVolume > 0.01);
+        applySoundSettings();
         int track = (int) (Math.abs(seed * 31 + 7) % 48) + 1;
         Sounds.loop("music" + track);
+    }
+
+    /** Pushes the sound settings to the sound engine (music can be off at volume 0). */
+    private void applySoundSettings() {
+        Sounds.configure(masterVolume, musicVolume, soundVolume, blockVolume, soundEnabled);
     }
 
     private void tickChat(double dt) {
@@ -748,7 +758,32 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
         double prevVy = player.vy;
         player.step(world, dt, forward, strafe, jump, sneak, flying && creative, speed);
+        if (flying && creative && player.onGround) {
+            // Touch down (shift down to the floor) turns flight off.
+            flying = false;
+            addChat(Lang.t(Lang.C_FLY_OFF));
+        }
         moveDist += Math.abs(forward) + Math.abs(strafe);
+
+        // Footsteps on the ground and splashes in water.
+        boolean moving = forward != 0 || strafe != 0;
+        if (player.inWater) {
+            if (!wasInWater) Sounds.play("splash");
+            stepSoundDist += dt * 3.0;
+            if (moving && stepSoundDist > 1.6) {
+                stepSoundDist = 0;
+                Sounds.play("splash");
+            }
+        } else if (player.onGround && moving && !flying) {
+            stepSoundDist += dt * speed;
+            if (stepSoundDist > 1.9) {
+                stepSoundDist = 0;
+                Sounds.playBlock("step");
+            }
+        } else {
+            stepSoundDist = 2.0;
+        }
+        wasInWater = player.inWater;
 
         // zoom (C)
         double zTarget = keysHeld(KeyEvent.VK_C) && !chatOpen ? 0.28 : 1.0;
@@ -1318,13 +1353,15 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (settingsPage == 2) {
             String[] slabels = {
                 Lang.t(Lang.SND_MASTER), Lang.t(Lang.SND_MUSIC),
-                Lang.t(Lang.SND_BLOCKS), Lang.t(Lang.SND_FX)
+                Lang.t(Lang.SND_BLOCKS), Lang.t(Lang.SND_FX),
+                Lang.t(Lang.SND_MUSIC) + " (on/off)"
             };
             String[] svalues = {
                 (int) Math.round(masterVolume * 100) + "",
                 (int) Math.round(musicVolume * 100) + "",
                 (int) Math.round(blockVolume * 100) + "",
-                (int) Math.round(soundVolume * 100) + ""
+                (int) Math.round(soundVolume * 100) + "",
+                Lang.t(soundEnabled ? Lang.ON : Lang.OFF)
             };
             for (int i = 0; i < slabels.length; i++) {
                 Rectangle r = setRows[i];
@@ -2071,6 +2108,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 return;
             }
         }
+        boolean wasHeld = keys.contains(k);
         keys.add(k);
         if (k == KeyEvent.VK_ESCAPE) {
             if (state == PLAY) {
@@ -2103,12 +2141,25 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             release();
         } else if (k == KeyEvent.VK_E) {
             state = INVENTORY;
+            Sounds.play("open");
             release();
         } else if (k == KeyEvent.VK_F3) {
             debug = !debug;
         } else if (k == KeyEvent.VK_F && mode == CREATIVE) {
             flying = !flying;
             addChat(Lang.t(flying ? Lang.C_FLY_ON : Lang.C_FLY_OFF));
+        } else if (k == KeyEvent.VK_SPACE && mode == CREATIVE && !wasHeld) {
+            // Creative flight, like Minecraft: a double tap of space toggles
+            // flying. While flying, holding space goes up and shift goes down.
+            long now = System.currentTimeMillis();
+            if (now - lastSpaceTap < 320) {
+                flying = !flying;
+                lastSpaceTap = 0;
+                player.vy = 0;
+                addChat(Lang.t(flying ? Lang.C_FLY_ON : Lang.C_FLY_OFF));
+            } else {
+                lastSpaceTap = now;
+            }
         } else if (k >= KeyEvent.VK_1 && k <= KeyEvent.VK_9) {
             slot = k - KeyEvent.VK_1;
             nameTimer = 2.0;
@@ -2398,10 +2449,11 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 break;
             case 2: // Sound
                 switch (i) {
-                    case 0: masterVolume = clampD(masterVolume + dir * 0.1, 0, 1); Sounds.volume = (float) masterVolume; break;
-                    case 1: musicVolume = clampD(musicVolume + dir * 0.1, 0, 1); break;
-                    case 2: blockVolume = clampD(blockVolume + dir * 0.1, 0, 1); break;
-                    case 3: soundVolume = clampD(soundVolume + dir * 0.1, 0, 1); Sounds.setEnabled(soundVolume > 0.01); Sounds.play("click"); break;
+                    case 0: masterVolume = clampD(masterVolume + dir * 0.1, 0, 1); applySoundSettings(); break;
+                    case 1: musicVolume = clampD(musicVolume + dir * 0.1, 0, 1); applySoundSettings(); break;
+                    case 2: blockVolume = clampD(blockVolume + dir * 0.1, 0, 1); applySoundSettings(); Sounds.playBlock("click"); break;
+                    case 3: soundVolume = clampD(soundVolume + dir * 0.1, 0, 1); applySoundSettings(); Sounds.play("click"); break;
+                    case 4: soundEnabled = !soundEnabled; applySoundSettings(); Sounds.play("click"); break;
                 }
                 break;
             case 3: // Language
@@ -2716,7 +2768,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             breakTime = 0;
             world.set(x, y, z, Blocks.AIR);
             addParticles(x, y, z, id);
-            Sounds.play("break");
+            Sounds.playBlock("break");
             if (net != null && net.active) {
                 net.send("BLOCK " + x + " " + y + " " + z + " " + Blocks.AIR);
                 logEdit(x, y, z, Blocks.AIR);
@@ -2748,7 +2800,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (mode != CREATIVE && counts[slot] <= 0) return;
         world.set(x, y, z, id);
         if (mode != CREATIVE) counts[slot]--;
-        Sounds.play("place");
+        Sounds.playBlock("place");
         if (net != null && net.active) {
             net.send("BLOCK " + x + " " + y + " " + z + " " + id);
             logEdit(x, y, z, id);

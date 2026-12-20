@@ -202,6 +202,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             if (id >= 0) {
                 world.set(hitX, hitY, hitZ, Blocks.AIR);
                 brokenCount++;
+                Sound.playBlock("break");
             }
             destroyHeld = false;
         }
@@ -210,6 +211,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             if (bx != Integer.MIN_VALUE && Blocks.placeable(buildBlock)) {
                 world.set(bx, by, bz, buildBlock);
                 placedCount++;
+                Sound.playBlock("place");
             }
             placeHeld = false;
         }
@@ -447,6 +449,8 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     }
 
     private long joyLogNs;
+    private double stepDist = 0;
+    private boolean wasInWater = false;
     private void updatePlayer(float dt) {
         double forward = -joyY;
         double strafe = joyX;
@@ -458,6 +462,19 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
             }
         }
         player.step(world, dt, forward, strafe, jumpHeld, false, false, 4.3);
+        // Footsteps on ground and splashes in water.
+        boolean moving = Math.abs(forward) > 0.02 || Math.abs(strafe) > 0.02;
+        if (player.inWater) {
+            if (!wasInWater) Sound.play("splash");
+            stepDist += dt * 3.0;
+            if (moving && stepDist > 1.6) { stepDist = 0; Sound.play("splash"); }
+        } else if (player.onGround && moving) {
+            stepDist += dt * 4.3;
+            if (stepDist > 1.9) { stepDist = 0; Sound.playBlock("step"); }
+        } else {
+            stepDist = 2.0;
+        }
+        wasInWater = player.inWater;
         selectedBlock = raycastBlock();
     }
 

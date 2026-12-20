@@ -36,12 +36,12 @@
 
 ### 1. Yuklab olish
 
-3.4.1 versiyasini bu yerdan oling: **[Releases v3.4.1](../../releases/tag/v3.4.1)**
+3.5.0 versiyasini bu yerdan oling: **[Releases v3.5.0](../../releases/tag/v3.5.0)**
 
-- **`WebsusCraft-Setup-3.4.1.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
-- **`WebsusCraft-3.4.1-portable.zip`** — o'rnatmasdan ishlatish uchun
-- **`WebsusCraft-3.4.1.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
-- **`WebsusCraft-3.4.1.apk`** — Android telefon yoki planshet uchun
+- **`WebsusCraft-Setup-3.5.0.exe`** — oddiy o'rnatuvchi (tavsiya etiladi)
+- **`WebsusCraft-3.5.0-portable.zip`** — o'rnatmasdan ishlatish uchun
+- **`WebsusCraft-3.5.0.jar`** — o'z Java 17 nuszangiz bilan o'ynash uchun
+- **`WebsusCraft-3.5.0.apk`** — Android telefon yoki planshet uchun
 
 ### 2. Ishga tushirish
 
