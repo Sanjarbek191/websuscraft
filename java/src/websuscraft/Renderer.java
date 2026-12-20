@@ -113,7 +113,7 @@ public final class Renderer {
         if (!underwater) {
             drawSun(sunA, 0xFFF6C8, 0.055, gamma);
             drawSun(sunA + Math.PI, 0xD8DCE8, 0.032, gamma);
-            drawClouds(g);
+            if (g.clouds) drawClouds(g);
         }
 
         // ------------------------------------------------------------ terrain
@@ -199,12 +199,15 @@ public final class Renderer {
                 if (td < 10) shade = Math.min(1.0, shade + (1.0 - td / 10.0) * 0.75);
             }
             double dist = Math.sqrt(d2);
-            double fogEnd = underwater ? 28.0 : far;
-            double fogStart = underwater ? 2.0 : far * 0.62;
-            double ft = (dist - fogStart) / Math.max(1.0, fogEnd - fogStart);
-            if (ft < 0) ft = 0;
-            if (ft > 1) ft = 1;
-            ft *= ft;
+            double ft = 0;
+            if (underwater || g.fog) {
+                double fogEnd = underwater ? 28.0 : far;
+                double fogStart = underwater ? 2.0 : far * 0.62;
+                ft = (dist - fogStart) / Math.max(1.0, fogEnd - fogStart);
+                if (ft < 0) ft = 0;
+                if (ft > 1) ft = 1;
+                ft *= ft;
+            }
             drawFace(bx, by, bz, d, tex, shade, ft, id * 8 + d);
             lastFaces++;
 

@@ -110,7 +110,13 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
     public boolean mouseInvertY = false;
     public String language = "uz";
     // Controls
-    public int[] keyBindings = new int[13];
+    public int[] keyBindings = {
+        KeyEvent.VK_W, KeyEvent.VK_S, KeyEvent.VK_A, KeyEvent.VK_D, KeyEvent.VK_CONTROL,
+        KeyEvent.VK_SPACE, KeyEvent.VK_E, MouseEvent.BUTTON3, MouseEvent.BUTTON1,
+        KeyEvent.VK_T, KeyEvent.VK_ESCAPE, KeyEvent.VK_G, KeyEvent.VK_X
+    };
+    private boolean sprintToggled = false;
+    private boolean crouchToggled = false;
     // 0=forward, 1=back, 2=left, 3=right, 4=sprint, 5=jump, 6=inventory, 7=place, 8=break, 9=chat, 10=pause, 11=toggle sprint, 12=toggle crouch
     private int keyBindingIndex = -1;
     private String keyBindingLabel = "";
@@ -236,7 +242,7 @@ public final class Game extends JPanel implements ActionListener, KeyListener, M
         });
         for (int i = 0; i < titleB.length; i++) titleB[i] = new Rectangle(270, 186 + i * 34, 260, 30);
         for (int i = 0; i < modeB.length; i++) modeB[i] = new Rectangle(270, 140 + i * 35, 260, 30);
-for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i * 32, 380, 26);
+        for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 92 + i * 22, 380, 20);
         for (int i = 0; i < pauseB.length; i++) pauseB[i] = new Rectangle(270, 120 + i * 40, 260, 32);
         for (int i = 0; i < deadB.length; i++) deadB[i] = new Rectangle(270, 220 + i * 45, 260, 34);
         for (int i = 0; i < langB.length; i++) langB[i] = new Rectangle(270, 150 + i * 40, 260, 32);
@@ -384,13 +390,91 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     private void loadSettings() {
         File cfg = new File("options.txt");
         if (!cfg.isFile()) return;
-        try {            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {                int eq = line.indexOf('=');                if (eq < 0) continue;                String k = line.substring(0, eq).trim();                String v = line.substring(eq + 1).trim();                switch (k) {                    case "fullscreen": fullscreen = v.equals("1"); break;                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;                    case "renderDist":
+        try {
+            for (String line : Files.readAllLines(cfg.toPath(), StandardCharsets.UTF_8)) {
+                int eq = line.indexOf('=');
+                if (eq < 0) continue;
+                String k = line.substring(0, eq).trim();
+                String v = line.substring(eq + 1).trim();
+                switch (k) {
+                    case "fullscreen": fullscreen = v.equals("1"); break;
+                    case "graphicsQuality": graphicsQuality = clampInt(Integer.parseInt(v), 0, 2); break;
+                    case "renderDist":
                         renderDistChunks = clampInt(Integer.parseInt(v), 2, 16);
                         renderDist = renderDistChunks;
-                        break;                    case "fov": baseFov = clampD(Double.parseDouble(v), 60, 110); break;                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;                    case "fog": fog = v.equals("1"); break;                    case "clouds": clouds = v.equals("1"); break;                    case "fpsCap": fpsCap = Integer.parseInt(v); break;                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break; case "soundEnabled": soundEnabled = v.equals("1"); break;                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); sensitivity = mouseSensitivity; break;                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;                    case "language": language = v; break;                    // Controls - key codes
-                    case "key0": keyBindings[0] = Integer.parseInt(v); break;                    case "key1": keyBindings[1] = Integer.parseInt(v); break;                    case "key2": keyBindings[2] = Integer.parseInt(v); break;                    case "key3": keyBindings[3] = Integer.parseInt(v); break;                    case "key4": keyBindings[4] = Integer.parseInt(v); break;                    case "key5": keyBindings[5] = Integer.parseInt(v); break;                    case "key6": keyBindings[6] = Integer.parseInt(v); break;                    case "key7": keyBindings[7] = Integer.parseInt(v); break;                    case "key8": keyBindings[8] = Integer.parseInt(v); break;                    case "key9": keyBindings[9] = Integer.parseInt(v); break;                    case "key10": keyBindings[10] = Integer.parseInt(v); break;                case "key11": keyBindings[11] = Integer.parseInt(v); break;                case "key12": keyBindings[12] = Integer.parseInt(v); break;                }            }        } catch (Exception e) {            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());        }    }
+                        break;
+                    case "fov": baseFov = clampD(Double.parseDouble(v), 60, 110); break;
+                    case "guiScale": guiScale = clampInt(Integer.parseInt(v), 1, 2); break;
+                    case "fog": fog = v.equals("1"); break;
+                    case "clouds": clouds = v.equals("1"); break;
+                    case "fpsCap": fpsCap = Integer.parseInt(v); break;
+                    case "quality": qualityLevel = clampInt(Integer.parseInt(v), 0, 2); lowQuality = qualityLevel == 0; break;
+                    case "masterVolume": masterVolume = clampD(Float.parseFloat(v), 0, 1); break;
+                    case "musicVolume": musicVolume = clampD(Float.parseFloat(v), 0, 1); break;
+                    case "soundVolume": soundVolume = clampD(Float.parseFloat(v), 0, 1); break;
+                    case "blockVolume": blockVolume = clampD(Float.parseFloat(v), 0, 1); break; case "soundEnabled": soundEnabled = v.equals("1"); break;
+                    case "mouseSensitivity": mouseSensitivity = clampD(Float.parseFloat(v), 0.001, 0.01); sensitivity = mouseSensitivity; break;
+                    case "mouseInvertY": mouseInvertY = v.equals("1"); break;
+                    case "language": language = v; break;
+                    // Controls - key codes
+                    case "key0": keyBindings[0] = Integer.parseInt(v); break;
+                    case "key1": keyBindings[1] = Integer.parseInt(v); break;
+                    case "key2": keyBindings[2] = Integer.parseInt(v); break;
+                    case "key3": keyBindings[3] = Integer.parseInt(v); break;
+                    case "key4": keyBindings[4] = Integer.parseInt(v); break;
+                    case "key5": keyBindings[5] = Integer.parseInt(v); break;
+                    case "key6": keyBindings[6] = Integer.parseInt(v); break;
+                    case "key7": keyBindings[7] = Integer.parseInt(v); break;
+                    case "key8": keyBindings[8] = Integer.parseInt(v); break;
+                    case "key9": keyBindings[9] = Integer.parseInt(v); break;
+                    case "key10": keyBindings[10] = Integer.parseInt(v); break;
+                case "key11": keyBindings[11] = Integer.parseInt(v); break;
+                case "key12": keyBindings[12] = Integer.parseInt(v); break;
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Sozlamalar yuklanmadi: " + cfg.getPath());
+        }
+    }
 
-    private void saveSettings() {        File cfg = new File("options.txt");        cfg.getParentFile().mkdirs();        StringBuilder sb = new StringBuilder();        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');        sb.append("renderDist=").append(renderDistChunks).append('\n');        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');        sb.append("guiScale=").append(guiScale).append('\n');        sb.append("fog=").append(fog ? 1 : 0).append('\n');        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');        sb.append("fpsCap=").append(fpsCap).append('\n');        sb.append("masterVolume=").append(masterVolume).append('\n');        sb.append("musicVolume=").append(musicVolume).append('\n');        sb.append("soundVolume=").append(soundVolume).append('\n');        sb.append("blockVolume=").append(blockVolume).append('\n');sb.append("soundEnabled=").append(soundEnabled ? 1 : 0).append('\n');        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');        sb.append("language=").append(language).append('\n');        sb.append("key0=").append(keyBindings[0]).append('\n');        sb.append("key1=").append(keyBindings[1]).append('\n');        sb.append("key2=").append(keyBindings[2]).append('\n');        sb.append("key3=").append(keyBindings[3]).append('\n');        sb.append("key4=").append(keyBindings[4]).append('\n');        sb.append("key5=").append(keyBindings[5]).append('\n');        sb.append("key6=").append(keyBindings[6]).append('\n');        sb.append("key7=").append(keyBindings[7]).append('\n');        sb.append("key8=").append(keyBindings[8]).append('\n');        sb.append("key9=").append(keyBindings[9]).append('\n');        sb.append("key10=").append(keyBindings[10]).append('\n');        sb.append("key11=").append(keyBindings[11]).append('\n');        sb.append("key12=").append(keyBindings[12]).append('\n');        try {            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));        } catch (IOException ignored) {        }    }
+    private void saveSettings() {
+        File cfg = new File("options.txt");
+        cfg.getParentFile().mkdirs();
+        StringBuilder sb = new StringBuilder();
+        sb.append("fullscreen=").append(fullscreen ? 1 : 0).append('\n');
+        sb.append("graphicsQuality=").append(graphicsQuality).append('\n');
+        sb.append("renderDist=").append(renderDistChunks).append('\n');
+        sb.append("fov=").append((int) Math.round(baseFov)).append('\n');
+        sb.append("guiScale=").append(guiScale).append('\n');
+        sb.append("fog=").append(fog ? 1 : 0).append('\n');
+        sb.append("clouds=").append(clouds ? 1 : 0).append('\n');
+        sb.append("fpsCap=").append(fpsCap).append('\n');
+        sb.append("quality=").append(qualityLevel).append('\n');
+        sb.append("masterVolume=").append(masterVolume).append('\n');
+        sb.append("musicVolume=").append(musicVolume).append('\n');
+        sb.append("soundVolume=").append(soundVolume).append('\n');
+        sb.append("blockVolume=").append(blockVolume).append('\n');sb.append("soundEnabled=").append(soundEnabled ? 1 : 0).append('\n');
+        sb.append("mouseSensitivity=").append(mouseSensitivity).append('\n');
+        sb.append("mouseInvertY=").append(mouseInvertY ? 1 : 0).append('\n');
+        sb.append("language=").append(language).append('\n');
+        sb.append("key0=").append(keyBindings[0]).append('\n');
+        sb.append("key1=").append(keyBindings[1]).append('\n');
+        sb.append("key2=").append(keyBindings[2]).append('\n');
+        sb.append("key3=").append(keyBindings[3]).append('\n');
+        sb.append("key4=").append(keyBindings[4]).append('\n');
+        sb.append("key5=").append(keyBindings[5]).append('\n');
+        sb.append("key6=").append(keyBindings[6]).append('\n');
+        sb.append("key7=").append(keyBindings[7]).append('\n');
+        sb.append("key8=").append(keyBindings[8]).append('\n');
+        sb.append("key9=").append(keyBindings[9]).append('\n');
+        sb.append("key10=").append(keyBindings[10]).append('\n');
+        sb.append("key11=").append(keyBindings[11]).append('\n');
+        sb.append("key12=").append(keyBindings[12]).append('\n');
+        try {
+            Files.write(cfg.toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
 
     private float[] parseFloat3(String json, String key) {
         String pattern = "\"" + key + "\": [";
@@ -750,11 +834,11 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             addChat(Lang.t(Lang.C_FLY_SURVIVAL));
         }
         double speed = creative && flying ? 9.0 : 4.4;
-        boolean sneak = keysHeld(KeyEvent.VK_SHIFT) || keysHeld(KeyEvent.VK_CONTROL) && false;
-        double forward = (keysHeld(KeyEvent.VK_W) ? 1 : 0) - (keysHeld(KeyEvent.VK_S) ? 1 : 0);
-        double strafe = (keysHeld(KeyEvent.VK_D) ? 1 : 0) - (keysHeld(KeyEvent.VK_A) ? 1 : 0);
-        if (keysHeld(KeyEvent.VK_CONTROL)) speed *= 1.45;
-        boolean jump = keysHeld(KeyEvent.VK_SPACE);
+        boolean sneak = keysHeld(keyBindings[12]) || crouchToggled || keysHeld(KeyEvent.VK_SHIFT);
+        double forward = (keysHeld(keyBindings[0]) ? 1 : 0) - (keysHeld(keyBindings[1]) ? 1 : 0);
+        double strafe = (keysHeld(keyBindings[3]) ? 1 : 0) - (keysHeld(keyBindings[2]) ? 1 : 0);
+        if (keysHeld(keyBindings[4]) || sprintToggled) speed *= 1.45;
+        boolean jump = keysHeld(keyBindings[5]);
 
         double prevVy = player.vy;
         player.step(world, dt, forward, strafe, jump, sneak, flying && creative, speed);
@@ -1257,7 +1341,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 Lang.t(Lang.FULLSCREEN)
             };
             for (int i = 0; i < sectionLabels.length; i++) {
-                Rectangle r = new Rectangle(210, 150 + i * 44, 380, 36);
+                Rectangle r = new Rectangle(210, 140 + i * 30, 380, 26);
                 boolean hover = r.contains(mouseX, mouseY);
                 g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
                 g.fillRect(r.x, r.y, r.width, r.height);
@@ -1269,20 +1353,6 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     g.setColor(new Color(0xFFD700));
                     g.drawRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4);
                 }
-                if (r.contains(mouseX, mouseY) && lastClick != null && SwingUtilities.isLeftMouseButton(lastClick)) {
-                    sectionSelected = i;
-                    if (i < 6) {
-                        settingsPage = i;
-                        sectionSelected = -1;
-                        inSectionList = false;
-                    }
-                }
-            }
-            // Back from list
-            if (settingsBackR.contains(mouseX, mouseY) && lastClick != null && SwingUtilities.isLeftMouseButton(lastClick)) {
-                settingsPage = 0;
-                sectionSelected = -1;
-                inSectionList = false;
             }
             return;
         }
@@ -1290,7 +1360,8 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (settingsPage == 0) {
             String[] glabels = {
                 Lang.t(Lang.FOV), Lang.t(Lang.DIST), Lang.t(Lang.VSYNC),
-                Lang.t(Lang.FPS_CAP), Lang.t(Lang.PARTICLES), Lang.t(Lang.BRIGHT)
+                Lang.t(Lang.FPS_CAP), Lang.t(Lang.PARTICLES), Lang.t(Lang.BRIGHT),
+                Lang.t(Lang.QUALITY)
             };
             String[] gvalues = {
                 (int) Math.round(baseFov) + "",
@@ -1298,7 +1369,8 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 vsync ? Lang.t(Lang.ON) : Lang.t(Lang.OFF),
                 fpsCap == 0 ? "∞" : fpsCap + "",
                 particles == 0 ? Lang.t(Lang.HINT_MINIMAL) : particles == 1 ? Lang.t(Lang.HINT_MEDIUM) : Lang.t(Lang.HINT_MANY),
-                (int) Math.round(brightness * 100) + "%"
+                (int) Math.round(brightness * 100) + "%",
+                qualityLevel == 0 ? Lang.t(Lang.LOW) : qualityLevel == 1 ? Lang.t(Lang.MID) : Lang.t(Lang.HIGH)
             };
             for (int i = 0; i < glabels.length; i++) {
                 Rectangle r = setRows[i];
@@ -1406,7 +1478,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 mouseInvertY ? Lang.t(Lang.ON) : Lang.t(Lang.OFF)
             };
             for (int i = 0; i < mlabels.length; i++) {
-                Rectangle r = setRows[i + 4]; // start after language page at row 4
+                Rectangle r = setRows[i];
                 boolean hover = r.contains(mouseX, mouseY);
                 g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
                 g.fillRect(r.x, r.y, r.width, r.height);
@@ -1428,7 +1500,7 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                 "", ""
             };
             for (int i = 0; i < mlabels.length; i++) {
-                Rectangle r = setRows[i + 4];
+                Rectangle r = setRows[i];
                 boolean hover = r.contains(mouseX, mouseY);
                 g.setColor(new Color(hover ? 0x50596E : 0x3A3A3A, true));
                 g.fillRect(r.x, r.y, r.width, r.height);
@@ -2131,7 +2203,11 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             return;
         }
         if (state != PLAY) return;
-        if (k == KeyEvent.VK_T) {
+        if (k == keyBindings[10] && k != KeyEvent.VK_ESCAPE) {
+            saveWorld();
+            state = PAUSE;
+            release();
+        } else if (k == keyBindings[9]) {
             chatOpen = true;
             chatText = "";
             release();
@@ -2139,10 +2215,20 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             chatOpen = true;
             chatText = "/";
             release();
-        } else if (k == KeyEvent.VK_E) {
+        } else if (k == keyBindings[6]) {
             state = INVENTORY;
             Sounds.play("open");
             release();
+        } else if (k == keyBindings[11] && !wasHeld) {
+            sprintToggled = !sprintToggled;
+            addChat(Lang.t(Lang.CTRL_SPRINT) + ": " + Lang.t(sprintToggled ? Lang.ON : Lang.OFF));
+        } else if (k == keyBindings[12] && !wasHeld) {
+            crouchToggled = !crouchToggled;
+        } else if (k == keyBindings[7]) {
+            place();
+        } else if (k == keyBindings[8]) {
+            leftDown = true;
+            mine(0.0001);
         } else if (k == KeyEvent.VK_F3) {
             debug = !debug;
         } else if (k == KeyEvent.VK_F && mode == CREATIVE) {
@@ -2168,7 +2254,9 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
 
     @Override
     public void keyReleased(KeyEvent e) {
-        keys.remove(e.getKeyCode());
+        int k = e.getKeyCode();
+        keys.remove(k);
+        if (state == PLAY && k == keyBindings[8]) leftDown = false;
     }
 
     @Override
@@ -2298,17 +2386,30 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
             } else editField = 0;
         } else if (state == SETTINGS) {
             if (settingsPage != 6 && setPrevR.contains(gx, gy)) {
-                settingsPage = (settingsPage + 5) % 6;
+                settingsPage = (settingsPage + 6) % 7;
                 keyBindingIndex = -1;
                 return;
             }
             if (settingsPage != 6 && setNextR.contains(gx, gy)) {
-                settingsPage = (settingsPage + 1) % 6;
+                settingsPage = (settingsPage + 1) % 7;
                 keyBindingIndex = -1;
                 return;
             }
             if (fullB.contains(gx, gy)) {
                 if (fullscreenAction != null) fullscreenAction.run();
+                return;
+            }
+            if (settingsPage == 6) {
+                for (int i = 0; i < 7; i++) {
+                    Rectangle r = new Rectangle(210, 140 + i * 30, 380, 26);
+                    if (!r.contains(gx, gy)) continue;
+                    if (i < 6) settingsPage = i;
+                    else if (fullscreenAction != null) fullscreenAction.run();
+                    sectionSelected = -1;
+                    inSectionList = false;
+                    return;
+                }
+                if (settingsBackR.contains(gx, gy)) settingsPage = 0;
                 return;
             }
             if (settingsBackR.contains(gx, gy)) {
@@ -2442,6 +2543,12 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
                     case 3: fpsCap += dir; if (fpsCap < 0) fpsCap = 0; if (fpsCap > 120) fpsCap = 120; break;
                     case 4: particles = clampInt(particles + dir, 0, 2); break;
                     case 5: brightness = clampD(brightness + dir * 0.1, 0, 1); break;
+                    case 6:
+                        qualityLevel = (qualityLevel + dir + 3) % 3;
+                        lowQuality = qualityLevel == 0;
+                        makeRenderer();
+                        saveConfig();
+                        break;
                 }
                 break;
             case 1: // Controls
@@ -2477,6 +2584,8 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
     }
 
     private String getKeyName(int keyCode) {
+        if (keyCode == MouseEvent.BUTTON1) return "LMB";
+        if (keyCode == MouseEvent.BUTTON3) return "RMB";
         if (keyCode == KeyEvent.VK_W) return "W";
         if (keyCode == KeyEvent.VK_S) return "S";
         if (keyCode == KeyEvent.VK_A) return "A";
@@ -2486,7 +2595,9 @@ for (int i = 0; i < setRows.length; i++) setRows[i] = new Rectangle(210, 96 + i 
         if (keyCode == KeyEvent.VK_CONTROL) return "Ctrl";
         if (keyCode == KeyEvent.VK_ESCAPE) return "Esc";
         if (keyCode == KeyEvent.VK_ENTER) return "Enter";
-        return "?" + keyCode;
+        if (keyCode <= 0) return "?";
+        String name = KeyEvent.getKeyText(keyCode);
+        return name == null || name.isEmpty() || name.startsWith("Unknown") ? "K" + keyCode : name;
     }
 
     private void startWorld() {

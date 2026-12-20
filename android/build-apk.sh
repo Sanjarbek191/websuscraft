@@ -17,12 +17,30 @@ MANIFEST="$SCRIPT_DIR/AndroidManifest.xml"
 BUILD_DIR="$SCRIPT_DIR/build"
 RELEASE_DIR="$PROJECT_DIR/release"
 
+# Pick the newest installed build-tools and platform; fall back to 35.0.0 / android-35.
 BT="$SDK_ROOT/build-tools/35.0.0"
+if [ -d "$SDK_ROOT/build-tools" ]; then
+  NEWEST_BT="$(ls -1 "$SDK_ROOT/build-tools" 2>/dev/null | sort -V | tail -1)"
+  if [ -n "$NEWEST_BT" ] && [ -x "$SDK_ROOT/build-tools/$NEWEST_BT/aapt2.exe" ]; then
+    BT="$SDK_ROOT/build-tools/$NEWEST_BT"
+  fi
+fi
 AAPT2="$BT/aapt2.exe"
 D8="$BT/d8.bat"
 ZIPALIGN="$BT/zipalign.exe"
 APKSIGNER="$BT/apksigner.bat"
 PLATFORM="$SDK_ROOT/platforms/android-35/android.jar"
+if [ ! -f "$PLATFORM" ] && [ -d "$SDK_ROOT/platforms" ]; then
+  for p in $(ls -1 "$SDK_ROOT/platforms" 2>/dev/null | sort -Vr); do
+    if [ -f "$SDK_ROOT/platforms/$p/android.jar" ]; then
+      PLATFORM="$SDK_ROOT/platforms/$p/android.jar"
+      break
+    fi
+  done
+fi
+if [ ! -f "$PLATFORM" ]; then
+  echo "ERROR: android.jar topilmadi: $SDK_ROOT/platforms"; exit 1
+fi
 
 # Windows batch asboblari (d8, apksigner) Git Bash yo'llarini (.exe/.bat) tushunmaydi —
 # ularga cygpath -w qilingan C:\ yo'llarini beramiz, javac ga esa POSIX yo'l yetarli.
@@ -102,7 +120,9 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Android Debug,O=Android,C=US" \
     -keystore "$KEYSTORE_W" -storetype PKCS12 -validity 9999
 fi
-OUT_APK="$RELEASE_DIR/WebsusCraft-3.5.0.apk"
+VERSION_NAME="$(grep -o 'android:versionName="[^"]*"' "$MANIFEST" | head -1 | sed 's/.*="//; s/"//')"
+if [ -z "$VERSION_NAME" ]; then VERSION_NAME="3.5.0"; fi
+OUT_APK="$RELEASE_DIR/WebsusCraft-$VERSION_NAME.apk"
 cmd.exe //c "$APKSIGNER_W" sign \
   --ks "$KEYSTORE_W" \
   --ks-pass pass:android \

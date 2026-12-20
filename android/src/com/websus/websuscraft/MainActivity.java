@@ -56,6 +56,18 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         // Saves live in the app folder: /data/data/com.websus.websuscraft/files/WebsusCraft/saves
         SaveGame.root = new java.io.File(getFilesDir(), "WebsusCraft");
+        // Restore the saved hotbar and selected slot before the buttons are built.
+        try {
+            if (SaveGame.exists(GLES20Renderer.WORLD_NAME)) {
+                SaveGame.Data d = SaveGame.readLevel(GLES20Renderer.WORLD_NAME);
+                for (int i = 0; i < 9; i++) {
+                    int id = i < d.hotbar.length ? d.hotbar[i] : 0;
+                    if (id > 0 && id < Blocks.COUNT) HOTBAR[i] = id;
+                }
+                hotbarSlot = Math.max(0, Math.min(8, d.slot));
+            }
+        } catch (Exception ignored) {
+        }
 
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -241,7 +253,7 @@ public class MainActivity extends Activity {
         barLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         barLp.bottomMargin = dp(10);
         root.addView(bar, barLp);
-        highlight(0);
+        highlight(hotbarSlot);
 
         // Inventory button (above the hotbar, left of center): the full block
         // list, one touch picks a block for the marked hotbar slot.
@@ -701,6 +713,10 @@ public class MainActivity extends Activity {
             cell.addView(icon);
             cell.addView(name);
             View.OnClickListener pick = v -> {
+                if (!Blocks.placeable(blockId)) {
+                    Toast.makeText(this, Lang.t(Lang.INV_NOT_PLACE), Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 HOTBAR[hotbarSlot] = blockId;
                 ImageButton hb = hotbarButtons[hotbarSlot];
                 if (hb != null) {

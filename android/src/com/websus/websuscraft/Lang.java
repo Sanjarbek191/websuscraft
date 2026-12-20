@@ -51,7 +51,8 @@ public final class Lang {
             SND_MASTER = 142, SND_MUSIC = 143, SND_BLOCKS = 144, SND_FX = 145,
             INVERT_Y = 146, MODS_LABEL = 147, SHADERS_LABEL = 148, CHUNK_UNIT = 149,
             PIECES = 150, EDITION = 151, JUMP = 152, DESTROY = 153, PLACE = 154,
-            CANCEL = 155, SEED_TITLE = 156, SEED_MSG = 157, BLOCK_PREFIX = 158;
+            CANCEL = 155, SEED_TITLE = 156, SEED_MSG = 157, BLOCK_PREFIX = 158,
+            INV_NOT_PLACE = 159;
 
     private static final String[][] T = new String[4][160];
 
@@ -272,6 +273,10 @@ public final class Lang {
                 "Один seed — один и тот же мир. Пустое поле даст случайный seed.",
                 "One seed — one same world. An empty field picks a random seed.");
         set(BLOCK_PREFIX, "Blok: ", "Блок: ", "Блок: ", "Block: ");
+        set(INV_NOT_PLACE, "Bu narsani dunyoga qo'yib bo'lmaydi",
+                "Бу нарсани дунёга қўйиб бўлмайди",
+                "Этот предмет нельзя поставить в мир",
+                "This item cannot be placed in the world");
     }
 
     public static String t(int id) {

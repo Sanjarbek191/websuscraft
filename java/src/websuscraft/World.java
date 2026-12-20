@@ -59,7 +59,7 @@ public final class World {
 
     public final long seed;
 
-    private final Map<Long, Chunk> chunks = new HashMap<>();
+    private final Map<Long, Chunk> chunks = new ConcurrentHashMap<>();
     /** Blocks the player changed, per chunk: key = (y << 8) | (z << 4) | x. */
     public final Map<Long, Map<Integer, Integer>> edits = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, List<int[]>> pending = new ConcurrentHashMap<>();
@@ -69,6 +69,8 @@ public final class World {
     private final ConcurrentLinkedDeque<Long> asyncQueue = new ConcurrentLinkedDeque<>();
     private final Set<Long> asyncQueued = Collections.newSetFromMap(new ConcurrentHashMap<Long, Boolean>());
     private final ConcurrentHashMap<Long, Chunk> asyncDone = new ConcurrentHashMap<>();
+    /** Blocks written into a chunk that was already loaded (tree borders). Applied on the main thread. */
+    private final ConcurrentLinkedDeque<int[]> latePuts = new ConcurrentLinkedDeque<>();
     private Thread asyncThread;
     private volatile boolean asyncStop;
     private volatile double asyncPX, asyncPZ;
@@ -142,7 +144,7 @@ public final class World {
         return c;
     }
 
-    private Chunk cached;
+    private volatile Chunk cached;
 
     /** Fast lookup with a one chunk cache: blocks are read in runs. */
     private Chunk chunkAt(int x, int z) {
@@ -310,7 +312,10 @@ public final class World {
                 computeTop(c);
             }
             // Keep the finished queue small: the main thread installs it fast.
-            if (asyncDone.size() > 512) continue;
+            while (!asyncStop && asyncDone.size() > 512) {
+                try { Thread.sleep(5); } catch (InterruptedException e) { return; }
+            }
+            if (asyncStop) return;
             asyncDone.put(k, c);
         }
     }
@@ -322,6 +327,7 @@ public final class World {
             if (installed >= budget) break;
             if (asyncDone.remove(e.getKey(), e.getValue())) {
                 asyncQueued.remove(e.getKey());
+                synchronized (asyncLock) { if (asyncPending > 0) asyncPending--; }
                 install(e.getValue());
                 installed++;
             }
@@ -335,7 +341,8 @@ public final class World {
             if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
             long k = key(pcx + dx, pcz + dz);
             if (chunks.containsKey(k) || asyncDone.containsKey(k) || !asyncQueued.add(k)) continue;
-            asyncQueue.addLast(k); asyncPending++;
+            asyncQueue.addLast(k);
+            synchronized (asyncLock) { asyncPending++; }
         }
         synchronized (asyncLock) { asyncLock.notifyAll(); }
     }
@@ -384,7 +391,9 @@ public final class World {
                 it.remove();
                 dirty.remove(c);
                 if (cached == c) cached = null;
-                asyncQueued.remove(k);
+                if (asyncQueued.remove(k)) {
+                    synchronized (asyncLock) { if (asyncPending > 0) asyncPending--; }
+                }
                 asyncDone.remove(k);
             }
         }
@@ -421,8 +430,42 @@ public final class World {
         return near;
     }
 
+    /**
+     * Applies blocks that a tree wrote across a chunk border after the
+     * neighbour was already loaded. Runs on the main thread so the chunk data
+     * and the dirty list are never changed from the world generation thread.
+     */
+    private void applyLatePuts() {
+        int[] e;
+        while ((e = latePuts.poll()) != null) {
+            int wx = e[0], wy = e[1], wz = e[2], id = e[3];
+            if (wy < 0 || wy >= H) continue;
+            long k = key(wx >> 4, wz >> 4);
+            Chunk o = chunks.get(k);
+            if (o == null) {
+                // The neighbour is not loaded yet: keep the block for its generation.
+                synchronized (pending) {
+                    List<int[]> list = pending.get(k);
+                    if (list == null) {
+                        list = new ArrayList<>();
+                        pending.put(k, list);
+                    }
+                    if (list.size() < 6000) list.add(e);
+                }
+                continue;
+            }
+            int lx = wx & 15, lz = wz & 15;
+            if (o.at(lx, wy, lz) != Blocks.AIR) continue;
+            o.put(lx, wy, lz, id);
+            o.visDirty = true;
+            refreshTop(o, lx, lz);
+            if (!dirty.contains(o)) dirty.add(o);
+        }
+    }
+
     /** Rebuilds the list of visible blocks for a few changed chunks. */
     public void buildVis(int budget) {
+        applyLatePuts();
         int done = 0;
         for (int i = 0; i < dirty.size() && done < budget; ) {
             Chunk c = dirty.get(i);
@@ -523,7 +566,11 @@ public final class World {
 
     /** Height of the ground in this column. Pure function: no chunk state. */
     public int heightAt(int wx, int wz) {
-        double t = tempAt(wx, wz), m = moistAt(wx, wz), cont = contAt(wx, wz);
+        return heightAtCalc(wx, wz, tempAt(wx, wz), moistAt(wx, wz), contAt(wx, wz), mountainAt(wx, wz));
+    }
+
+    /** Height from the climate values already computed for this column. */
+    private int heightAtCalc(int wx, int wz, double t, double m, double cont, double mt) {
         double hill = fbm(wx / 110.0, wz / 72.0, seed + 35, 2);
         double detail = fbm(wx / 24.0, wz / 24.0, seed + 47, 2);
         // Land sits above the sea; low wet areas and river beds go below it.
@@ -532,7 +579,6 @@ public final class World {
         double h = base + (hill - 0.5) * amp * 2 + (detail - 0.5) * 3;
 
         // Mountains: a ridge noise gives long sharp chains with snowy peaks.
-        double mt = mountainAt(wx, wz);
         if (mt > 0) {
             double ridge = 1.0 - Math.abs(fbm(wx / 180.0, wz / 180.0, seed + 61, 2) * 2 - 1);
             h += mt * (16 + ridge * 58);
@@ -560,11 +606,14 @@ public final class World {
 
     /** Which biome covers this column. */
     public int biomeAt(int wx, int wz) {
-        int h = heightAt(wx, wz);
-        double cont = contAt(wx, wz);
+        double t = tempAt(wx, wz), m = moistAt(wx, wz), cont = contAt(wx, wz), mt = mountainAt(wx, wz);
+        int h = heightAtCalc(wx, wz, t, m, cont, mt);
+        return biomeAtCalc(wx, wz, h, t, m, cont, mt);
+    }
+
+    /** Biome from the height and climate values already computed for this column. */
+    private int biomeAtCalc(int wx, int wz, int h, double t, double m, double cont, double mt) {
         if (h < SEA - 2 && cont < 0.47) return OCEAN;
-        double t = tempAt(wx, wz), m = moistAt(wx, wz);
-        double mt = mountainAt(wx, wz);
         if (mt > 0.55 && h > 76) return MOUNTAINS;
         if (t < 0.24) return SNOWY;
         if (t < 0.40 && m > 0.40) return TAIGA;
@@ -644,8 +693,10 @@ public final class World {
             for (int lx = 0; lx < CHUNK; lx++) {
                 int wx = baseX + lx, wz = baseZ + lz;
                 int i = lz * CHUNK + lx;
-                int h = heightAt(wx, wz);
-                int biome = biomeAt(wx, wz);
+                double t = tempAt(wx, wz), m = moistAt(wx, wz);
+                double cont = contAt(wx, wz), mt = mountainAt(wx, wz);
+                int h = heightAtCalc(wx, wz, t, m, cont, mt);
+                int biome = biomeAtCalc(wx, wz, h, t, m, cont, mt);
                 heights[i] = h;
                 biomes[i] = biome;
                 int soil = 3 + (int) (hash(wx, wz, seed + 3) * 2);
@@ -964,9 +1015,9 @@ public final class World {
         }
         long k = key(cx, cz);
         Chunk other = chunks.get(k);
-        if (other != null) {
-            int lx = wx & 15, lz = wz & 15;
-            if (other.at(lx, wy, lz) == Blocks.AIR) other.put(lx, wy, lz, id);
+                if (other != null) {
+            // The neighbour is loaded: apply on the main thread (see buildVis).
+            latePuts.add(new int[]{wx, wy, wz, id});
             return;
         }
         synchronized (pending) {

@@ -39,6 +39,13 @@ public final class Player {
         return false;
     }
 
+    /** True when the player can walk up one block at the new x/z. */
+    private boolean canStepUp(World w, double nx, double nz) {
+        if (blocked(w, nx, y + 1, nz)) return false;
+        if (blocked(w, x, y + 1, z)) return false;
+        return blocked(w, nx, y, nz);
+    }
+
     /** Moves the player by one step. Forward and strafe are -1, 0 or 1. */
     public void step(World w, double dt, double forward, double strafe, boolean jump,
                      boolean sneak, boolean fly, double speed) {
@@ -53,8 +60,23 @@ public final class Player {
         double dx = (cos * forward - sin * strafe) * speed * f * dt;
         double dz = (sin * forward + cos * strafe) * speed * f * dt;
 
-        if (dx != 0 && !blocked(w, x + dx, y, z)) x += dx;
-        if (dz != 0 && !blocked(w, x, y, z + dz)) z += dz;
+        if (dx != 0 && !blocked(w, x + dx, y, z)) {
+            x += dx;
+        } else if (dx != 0 && !fly && !inWater && canStepUp(w, x + dx, z)) {
+            // Climb a one block ledge (house door, hill step) without jumping.
+            x += dx;
+            y += 1.0;
+            vy = 0;
+            onGround = true;
+        }
+        if (dz != 0 && !blocked(w, x, y, z + dz)) {
+            z += dz;
+        } else if (dz != 0 && !fly && !inWater && canStepUp(w, x, z + dz)) {
+            z += dz;
+            y += 1.0;
+            vy = 0;
+            onGround = true;
+        }
 
         if (fly) {
             double vy2 = 0;

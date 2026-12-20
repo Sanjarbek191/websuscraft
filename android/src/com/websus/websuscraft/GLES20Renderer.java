@@ -71,6 +71,51 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     private final Map<Long, Integer> meshVersion = new HashMap<>();
     private final ArrayList<Entry> visible = new ArrayList<>();
 
+    // Chunk meshes are built on a worker thread so the GL thread never stalls
+    // on a big chunk. Finished meshes are installed in small batches per frame.
+    private static final class MeshJob {
+        long key;
+        int cx, cz, version, gen;
+        GpuMesh opaque, trans;
+    }
+    private static final class MeshTask implements Runnable {
+        private final GLES20Renderer r;
+        private final World w;
+        private final World.Chunk c;
+        private final long key;
+        private final int version, gen;
+        MeshTask(GLES20Renderer r, World w, World.Chunk c, long key, int version, int gen) {
+            this.r = r; this.w = w; this.c = c; this.key = key;
+            this.version = version; this.gen = gen;
+        }
+        @Override public void run() {
+            try {
+                ChunkMesh nm = ChunkMesh.build(w, c);
+                MeshJob j = new MeshJob();
+                j.key = key; j.cx = c.cx; j.cz = c.cz;
+                j.version = version; j.gen = gen;
+                j.opaque = nm.indexCount > 0 ? toGpu(nm) : null;
+                j.trans = nm.trans != null ? toGpu(nm.trans) : null;
+                if (gen == r.meshGen) r.meshReady.add(j);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "mesh build failed", e);
+            } finally {
+                r.meshInFlight.remove(key, version);
+            }
+        }
+    }
+    private final java.util.concurrent.ExecutorService meshPool =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "ChunkMesh");
+                t.setDaemon(true);
+                return t;
+            });
+    private final java.util.concurrent.ConcurrentHashMap<Long, Integer> meshInFlight =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentLinkedQueue<MeshJob> meshReady =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private volatile int meshGen = 0;
+
     private long lastFrameNs = 0;
     private long lastLogNs = 0;
     private float fpsEmaVal = 0f;
@@ -87,6 +132,8 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     public volatile float fpsEma = 0f;
     int hitX, hitY, hitZ;
     int lastHitEmptyX = Integer.MIN_VALUE, lastHitEmptyY, lastHitEmptyZ;
+    private boolean hasTarget = false;
+    private final float[] look = new float[16];
 
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
@@ -187,7 +234,6 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         double cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
         double fx = cp * cy, fy = sp, fz = cp * sy;
         double ex = player.x, ey = player.eyeY(), ez = player.z;
-        float[] look = new float[16];
         Matrix.setLookAtM(look, 0,
                 (float) ex, (float) ey, (float) ez,
                 (float) (ex + fx), (float) (ey + fy), (float) (ez + fz),
@@ -199,7 +245,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
 
         if (destroyHeld) {
             int id = selectedBlock;
-            if (id >= 0) {
+            if (hasTarget && id > 0 && id != Blocks.BEDROCK && id != Blocks.WATER && hitY >= 1) {
                 world.set(hitX, hitY, hitZ, Blocks.AIR);
                 brokenCount++;
                 Sound.playBlock("break");
@@ -208,7 +254,10 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         }
         if (placeHeld) {
             int bx = lastHitEmptyX, by = lastHitEmptyY, bz = lastHitEmptyZ;
-            if (bx != Integer.MIN_VALUE && Blocks.placeable(buildBlock)) {
+            if (hasTarget && bx != Integer.MIN_VALUE && by >= 0 && by < World.H
+                    && Blocks.placeable(buildBlock)
+                    && !Blocks.solid(world.get(bx, by, bz))
+                    && !overlapsPlayer(bx, by, bz)) {
                 world.set(bx, by, bz, buildBlock);
                 placedCount++;
                 Sound.playBlock("place");
@@ -361,6 +410,9 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         world = new World(seed);
         meshes.clear();
         meshVersion.clear();
+        meshGen++;
+        meshInFlight.clear();
+        meshReady.clear();
         spawnOnLand();
         world.asyncRequest(player.x, player.z, clampDist());
         Log.i(TAG, "new world seed=" + seed + " spawn=" + (int) player.x + "," + (int) player.z);
@@ -479,27 +531,40 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
     }
 
     private int raycastBlock() {
+        hasTarget = false;
+        lastHitEmptyX = Integer.MIN_VALUE;
+        double cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
         double ox = player.x;
         double oy = player.eyeY();
         double oz = player.z;
-        double dirX = player.dirX();
-        double dirZ = player.dirZ();
-        double dirY = Math.sin(player.pitch);
-        for (float t = 0.5f; t <= 5.0f; t += 0.25f) {
+        // View direction with pitch: the horizontal part shrinks when looking up or down.
+        double dirX = Math.cos(player.yaw) * cp;
+        double dirZ = Math.sin(player.yaw) * cp;
+        double dirY = sp;
+        int px = (int) Math.floor(ox), py = (int) Math.floor(oy), pz = (int) Math.floor(oz);
+        for (double t = 0.05; t <= 5.0; t += 0.05) {
             int bx = (int) Math.floor(ox + dirX * t);
             int by = (int) Math.floor(oy + dirY * t);
             int bz = (int) Math.floor(oz + dirZ * t);
+            if (bx == px && by == py && bz == pz) continue;
             int id = world.get(bx, by, bz);
             if (id != Blocks.AIR && Blocks.solid(id)) {
                 hitX = bx; hitY = by; hitZ = bz;
-                lastHitEmptyX = bx - (dirX > 0 ? 1 : dirX < 0 ? -1 : 0);
-                lastHitEmptyZ = bz - (dirZ > 0 ? 1 : dirZ < 0 ? -1 : 0);
-                lastHitEmptyY = by - (dirY > 0 ? 1 : dirY < 0 ? -1 : 0);
+                // The empty cell to place into is the cell the ray came from.
+                lastHitEmptyX = px; lastHitEmptyY = py; lastHitEmptyZ = pz;
+                hasTarget = true;
                 return id;
             }
-            lastHitEmptyX = bx; lastHitEmptyY = by; lastHitEmptyZ = bz;
+            px = bx; py = by; pz = bz;
         }
         return -1;
+    }
+
+    /** True when a block at this cell would cover the player body. */
+    private boolean overlapsPlayer(int x, int y, int z) {
+        return player.x + Player.RADIUS > x && player.x - Player.RADIUS < x + 1
+                && player.z + Player.RADIUS > z && player.z - Player.RADIUS < z + 1
+                && player.y + Player.HEIGHT > y && player.y < y + 1;
     }
 
     private void streamChunks() {
@@ -515,29 +580,45 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
 
         int pcx = (int) Math.floor(player.x / World.CHUNK);
         int pcz = (int) Math.floor(player.z / World.CHUNK);
-        int budget = 3;
-        for (int dz = -rd; dz <= rd && budget > 0; dz++) {
-            for (int dx = -rd; dx <= rd && budget > 0; dx++) {
+        int limit = rd + 2;
+
+        // Install finished meshes: a few per frame keeps the frame time short.
+        int applied = 0;
+        MeshJob job;
+        while (applied < 6 && (job = meshReady.poll()) != null) {
+            if (job.gen != meshGen) continue;
+            if (Math.abs(job.cx - pcx) > limit || Math.abs(job.cz - pcz) > limit) continue;
+            World.Chunk c = world.loaded(job.cx, job.cz);
+            if (c == null || c.visDirty || c.meshVersion != job.version) continue;
+            Entry ne = new Entry();
+            ne.cx = job.cx;
+            ne.cz = job.cz;
+            ne.version = job.version;
+            ne.opaque = job.opaque;
+            ne.trans = job.trans;
+            meshes.put(job.key, ne);
+            meshVersion.put(job.key, job.version);
+            applied++;
+        }
+
+        // Queue missing or changed chunks for the mesh worker thread.
+        int queued = 0;
+        for (int dz = -rd; dz <= rd && queued < 4; dz++) {
+            for (int dx = -rd; dx <= rd && queued < 4; dx++) {
                 long k = World.key(pcx + dx, pcz + dz);
                 World.Chunk c = world.loaded(pcx + dx, pcz + dz);
                 if (c == null || c.visDirty) continue;
                 Entry e = meshes.get(k);
                 Integer built = meshVersion.get(k);
-                if (e == null || built == null || built != c.meshVersion) {
-                    ChunkMesh nm = ChunkMesh.build(world, c);
-                    Entry ne = new Entry();
-                    ne.cx = c.cx;
-                    ne.cz = c.cz;
-                    ne.version = c.meshVersion;
-                    ne.opaque = nm.indexCount > 0 ? toGpu(nm) : null;
-                    ne.trans = nm.trans != null ? toGpu(nm.trans) : null;
-                    meshes.put(k, ne);
-                    meshVersion.put(k, c.meshVersion);
-                    budget--;
-                }
+                if (e != null && built != null && built == c.meshVersion) continue;
+                Integer inFlight = meshInFlight.get(k);
+                if (inFlight != null && inFlight == c.meshVersion) continue;
+                meshInFlight.put(k, c.meshVersion);
+                meshPool.execute(new MeshTask(this, world, c, k, c.meshVersion, meshGen));
+                queued++;
             }
         }
-        int limit = rd + 2;
+
         Iterator<Map.Entry<Long, Entry>> it = meshes.entrySet().iterator();
         while (it.hasNext()) {
             long k = it.next().getKey();
@@ -549,7 +630,7 @@ public class GLES20Renderer implements GLSurfaceView.Renderer {
         }
     }
 
-    private GpuMesh toGpu(ChunkMesh m) {
+    private static GpuMesh toGpu(ChunkMesh m) {
         GpuMesh g = new GpuMesh();
         g.pos = ChunkMesh.toBuffer(m.pos);
         g.uv = ChunkMesh.toBuffer(m.uv);
